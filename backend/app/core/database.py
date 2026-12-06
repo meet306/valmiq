@@ -22,15 +22,25 @@ def _apply_rls_after_begin(session: Session, _transaction, connection) -> None:
         apply_rls_on_connection(connection, context)
 
 
+def normalize_database_url(database_url: str) -> str:
+    """Normalize managed Postgres URLs (postgres:// / postgresql://) to psycopg2."""
+    if database_url.startswith("postgres://"):
+        return "postgresql+psycopg2://" + database_url[len("postgres://") :]
+    if database_url.startswith("postgresql://"):
+        return "postgresql+psycopg2://" + database_url[len("postgresql://") :]
+    return database_url
+
+
 @lru_cache
 def get_engine(database_url: str) -> Engine:
     """Create and cache a configured SQLAlchemy engine for the database URL."""
+    normalized = normalize_database_url(database_url)
     connect_args = {}
-    if database_url.startswith("sqlite"):
+    if normalized.startswith("sqlite"):
         connect_args["check_same_thread"] = False
 
     return create_engine(
-        database_url,
+        normalized,
         pool_pre_ping=True,
         connect_args=connect_args,
     )

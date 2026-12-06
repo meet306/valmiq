@@ -61,5 +61,14 @@ services:
     ports:
       - "5174:80"
 
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    container_name: velmiq_tunnel
+    restart: unless-stopped
+    profiles: ["tunnel"]
+    depends_on:
+      - frontend
+    command: tunnel --no-autoupdate --url http://frontend:80
+
 volumes:
   velmiq_pgdata:

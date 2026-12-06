@@ -7,7 +7,7 @@ from sqlalchemy import engine_from_config, pool
 
 from app import models  # noqa: F401
 from app.core.config import get_settings
-from app.core.database import Base
+from app.core.database import Base, normalize_database_url
 
 config = context.config
 
@@ -21,14 +21,14 @@ def get_database_url() -> str:
     """Resolve database URL from Alembic config or application settings."""
     configured_url = config.get_main_option("sqlalchemy.url")
     if configured_url:
-        return configured_url
+        return normalize_database_url(configured_url)
 
     settings_url = get_settings().DATABASE_URL
     if not settings_url:
         raise RuntimeError(
             "DATABASE_URL must be configured before running Alembic migrations."
         )
-    return settings_url
+    return normalize_database_url(settings_url)
 
 
 def run_migrations_offline() -> None:
