@@ -1,0 +1,102 @@
+"""Pydantic schemas for assessments, training modules, games, and recommendations."""
+
+from datetime import datetime
+import uuid
+
+from pydantic import BaseModel, Field
+
+
+class AssessmentQuestionCreate(BaseModel):
+    """Single competency-mapped assessment question."""
+
+    competency_key: str = Field(..., min_length=2, max_length=64)
+    prompt_text: str = Field(..., min_length=5, max_length=2000)
+    options: list[str] = Field(..., min_length=2, max_length=6)
+    correct_option_index: int = Field(..., ge=0)
+    explanation: str | None = Field(default=None, max_length=2000)
+    image_url: str | None = Field(default=None, max_length=512)
+    max_score: float = Field(default=10.0, gt=0, le=100)
+
+
+class AssessmentCreateRequest(BaseModel):
+    """Payload to create an assessment in the authenticated organization."""
+
+    title: str = Field(..., min_length=3, max_length=255)
+    description: str | None = Field(default=None, max_length=1000)
+    category: str = Field(default="COMPREHENSIVE", max_length=64)
+    difficulty: str = Field(default="STANDARD", max_length=32)
+    estimated_minutes: int = Field(default=15, ge=1, le=240)
+    cover_image_url: str | None = Field(default=None, max_length=512)
+    passing_score: float = Field(default=70.0, ge=0, le=100)
+    questions: list[AssessmentQuestionCreate] = Field(..., min_length=1, max_length=50)
+
+
+class AssessmentAssignRequest(BaseModel):
+    """Payload to assign an assessment to organization employees."""
+
+    user_ids: list[uuid.UUID] = Field(..., min_length=1)
+    due_at: datetime | None = None
+
+
+class AnswerSubmissionItem(BaseModel):
+    """Single submitted answer inside an assessment attempt."""
+
+    question_id: uuid.UUID
+    selected_option_index: int = Field(..., ge=0)
+
+
+class SubmitAssessmentRequest(BaseModel):
+    """Payload to submit and grade an assessment attempt."""
+
+    answers: list[AnswerSubmissionItem] = Field(..., min_length=1)
+
+
+class TrainingModuleCreateRequest(BaseModel):
+    """Payload to create an organization training module."""
+
+    title: str = Field(..., min_length=3, max_length=255)
+    description: str | None = Field(default=None, max_length=2000)
+    competency_key: str = Field(..., min_length=2, max_length=64)
+    level: str = Field(default="INTERMEDIATE", max_length=32)
+    thumbnail_url: str | None = Field(default=None, max_length=512)
+    video_url: str | None = Field(default=None, max_length=512)
+    video_duration_seconds: int = Field(default=300, ge=10, le=14400)
+    lessons: list[dict] | None = None
+    quiz_questions: list[dict] | None = None
+    estimated_minutes: int = Field(default=20, ge=1, le=600)
+    xp_reward: int = Field(default=50, ge=0, le=1000)
+
+
+class ModuleQuizAnswerItem(BaseModel):
+    """Single answer submitted for an in-module knowledge-check quiz."""
+
+    question_id: str
+    selected_index: int = Field(..., ge=0)
+
+
+class ModuleQuizSubmitRequest(BaseModel):
+    """Payload to submit and grade a training module's knowledge check quiz."""
+
+    answers: list[ModuleQuizAnswerItem] = Field(..., min_length=1)
+
+
+class TrainingModuleAssignRequest(BaseModel):
+    """Payload to assign a training module to organization employees."""
+
+    user_ids: list[uuid.UUID] = Field(..., min_length=1)
+
+
+class RecordGameAttemptRequest(BaseModel):
+    """Payload to record a completed practice game attempt."""
+
+    game_key: str = Field(..., min_length=2, max_length=64)
+    game_title: str = Field(..., min_length=2, max_length=255)
+    competency_key: str = Field(..., min_length=2, max_length=64)
+    correct_count: int = Field(..., ge=0)
+    total_count: int = Field(..., ge=1, le=100)
+
+
+class RecommendationActionRequest(BaseModel):
+    """Payload to act on a personal learning recommendation."""
+
+    status: str = Field(..., min_length=2, max_length=32)

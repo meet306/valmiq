@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 420" width="900" height="420">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#7c3aed"/>
+    </marker>
+  </defs>
+  <rect width="900" height="420" rx="16" fill="#f8fafc" stroke="#e2e8f0" stroke-width="2"/>
+  <rect x="24" y="24" width="852" height="82" rx="12" fill="#0f172a"/>
+  <text x="46" y="58" font-family="Inter,Segoe UI,sans-serif" font-size="20" font-weight="700" fill="#ffffff">AI Ethics, Bias &amp; Responsible Guardrails — Architecture Blueprint</text>
+  <text x="46" y="84" font-family="Inter,Segoe UI,sans-serif" font-size="13" fill="#c4b5fd">Fairness Audits -&gt; Policy Filters -&gt; Human Transparency</text>
+  
+        <rect x="52" y="155" width="176" height="135" rx="14" fill="#ffffff" stroke="#7c3aed" stroke-width="2"/>
+        <rect x="52" y="155" width="176" height="36" rx="14" fill="#7c3aed"/>
+        <text x="140" y="178" font-family="Inter,Segoe UI,sans-serif" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle">STAGE 1</text>
+        <text x="140" y="222" font-family="Inter,Segoe UI,sans-serif" font-size="15" font-weight="700" fill="#0f172a" text-anchor="middle">Bias Audit</text>
+        <text x="140" y="248" font-family="Inter,Segoe UI,sans-serif" font-size="11" fill="#475569" text-anchor="middle">Verified Check Gate</text>
+        <rect x="88" y="260" width="104" height="18" rx="9" fill="#eff6ff"/>
+        <text x="140" y="273" font-family="Inter,Segoe UI,sans-serif" font-size="10" font-weight="600" fill="#4c1d95" text-anchor="middle">Audit Logged</text><path d="M 228 222 L 256 222" stroke="#7c3aed" stroke-width="3" marker-end="url(#arrow)"/>
+        <rect x="256" y="155" width="176" height="135" rx="14" fill="#ffffff" stroke="#7c3aed" stroke-width="2"/>
+        <rect x="256" y="155" width="176" height="36" rx="14" fill="#7c3aed"/>
+        <text x="344" y="178" font-family="Inter,Segoe UI,sans-serif" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle">STAGE 2</text>
+        <text x="344" y="222" font-family="Inter,Segoe UI,sans-serif" font-size="15" font-weight="700" fill="#0f172a" text-anchor="middle">Harm Check</text>
+        <text x="344" y="248" font-family="Inter,Segoe UI,sans-serif" font-size="11" fill="#475569" text-anchor="middle">Verified Check Gate</text>
+        <rect x="292" y="260" width="104" height="18" rx="9" fill="#eff6ff"/>
+        <text x="344" y="273" font-family="Inter,Segoe UI,sans-serif" font-size="10" font-weight="600" fill="#4c1d95" text-anchor="middle">Audit Logged</text><path d="M 432 222 L 460 222" stroke="#7c3aed" stroke-width="3" marker-end="url(#arrow)"/>
+        <rect x="460" y="155" width="176" height="135" rx="14" fill="#ffffff" stroke="#7c3aed" stroke-width="2"/>
+        <rect x="460" y="155" width="176" height="36" rx="14" fill="#7c3aed"/>
+        <text x="548" y="178" font-family="Inter,Segoe UI,sans-serif" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle">STAGE 3</text>
+        <text x="548" y="222" font-family="Inter,Segoe UI,sans-serif" font-size="15" font-weight="700" fill="#0f172a" text-anchor="middle">Fairness Gate</text>
+        <text x="548" y="248" font-family="Inter,Segoe UI,sans-serif" font-size="11" fill="#475569" text-anchor="middle">Verified Check Gate</text>
+        <rect x="496" y="260" width="104" height="18" rx="9" fill="#eff6ff"/>
+        <text x="548" y="273" font-family="Inter,Segoe UI,sans-serif" font-size="10" font-weight="600" fill="#4c1d95" text-anchor="middle">Audit Logged</text><path d="M 636 222 L 664 222" stroke="#7c3aed" stroke-width="3" marker-end="url(#arrow)"/>
+        <rect x="664" y="155" width="176" height="135" rx="14" fill="#ffffff" stroke="#7c3aed" stroke-width="2"/>
+        <rect x="664" y="155" width="176" height="36" rx="14" fill="#7c3aed"/>
+        <text x="752" y="178" font-family="Inter,Segoe UI,sans-serif" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle">STAGE 4</text>
+        <text x="752" y="222" font-family="Inter,Segoe UI,sans-serif" font-size="15" font-weight="700" fill="#0f172a" text-anchor="middle">Human Oversight</text>
+        <text x="752" y="248" font-family="Inter,Segoe UI,sans-serif" font-size="11" fill="#475569" text-anchor="middle">Verified Check Gate</text>
+        <rect x="700" y="260" width="104" height="18" rx="9" fill="#eff6ff"/>
+        <text x="752" y="273" font-family="Inter,Segoe UI,sans-serif" font-size="10" font-weight="600" fill="#4c1d95" text-anchor="middle">Audit Logged</text>
+  <rect x="52" y="322" width="796" height="66" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text x="76" y="350" font-family="Inter,Segoe UI,sans-serif" font-size="13" font-weight="700" fill="#0f172a">Production Guardrail Checklist:</text>
+  <text x="76" y="372" font-family="Inter,Segoe UI,sans-serif" font-size="12" fill="#475569">1. Validate inputs before model call   •   2. Require structured outputs   •   3. Verify citations &amp; edge cases   •   4. Keep human accountability</text>
+</svg>

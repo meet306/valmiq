@@ -1,0 +1,65 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: velmiq_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_ADMIN_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?Set POSTGRES_ADMIN_PASSWORD in .env.docker}
+      POSTGRES_DB: ${POSTGRES_DB:-velmiq_db}
+      VELMIQ_DB_USER: ${VELMIQ_DB_USER:-velmiq_app}
+      VELMIQ_DB_PASSWORD: ${VELMIQ_DB_PASSWORD:?Set VELMIQ_DB_PASSWORD in .env.docker}
+    volumes:
+      - velmiq_pgdata:/var/lib/postgresql/data
+      - ./docker/postgres/init-velmiq-role.sh:/docker-entrypoint-initdb.d/01-init-velmiq-role.sh:ro
+    ports:
+      - "5433:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_ADMIN_USER:-postgres} -d ${POSTGRES_DB:-velmiq_db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: velmiq_backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file:
+      - ./backend/.env
+    environment:
+      DATABASE_URL: postgresql+psycopg2://${VELMIQ_DB_USER:-velmiq_app}:${VELMIQ_DB_PASSWORD}@postgres:5432/${POSTGRES_DB:-velmiq_db}
+      FRONTEND_URL: http://localhost:5174
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: velmiq_frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "5174:80"
+
+volumes:
+  velmiq_pgdata:
