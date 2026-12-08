@@ -428,8 +428,11 @@ export default function EmployeeArenaPage() {
 
   const gam = analytics?.gamification;
   const badges = gam?.badge_catalog || [];
-  const unlockedCount = badges.filter((b) => b.unlocked).length;
+  const unlockedBadges = badges.filter((b) => b.unlocked);
+  const lockedBadges = badges.filter((b) => !b.unlocked);
+  const unlockedCount = unlockedBadges.length;
   const myRank = leaderboard.find((r) => r.is_current_user)?.rank;
+  const topThree = leaderboard.slice(0, 3);
 
   return (
     <EmployeeShell
@@ -452,11 +455,23 @@ export default function EmployeeArenaPage() {
                 Level {gam?.level || 1} • {gam?.level_title || 'AI Explorer'}
               </div>
               <h2 className="text-2xl font-bold tracking-tight">
-                {analytics?.employee?.full_name || 'Your'} AI Skill Arena
+                {analytics?.employee?.full_name || 'Your'} Skill Arena
               </h2>
-              <p className="max-w-2xl text-xs leading-relaxed text-slate-300">
-                Practice real-world scenarios across prompt engineering, PII protection, hallucination detection, and automation. Practice drills build streaks, badges, and engagement XP (kept separate from calibrated Velmiq competency scores).
+              <p className="max-w-2xl text-xs leading-relaxed text-slate-200 sm:text-sm">
+                Play quick 2-minute real-world AI challenges to earn XP, build your daily streak, and unlock achievement badges — compete on the employee leaderboard below.
               </p>
+
+              <div className="flex flex-wrap gap-2 text-[11px] font-medium text-blue-100">
+                <span className="rounded-full bg-white/10 px-3 py-1">
+                  1. Pick a 2-min challenge
+                </span>
+                <span className="rounded-full bg-white/10 px-3 py-1">
+                  2. Build answer combos for XP
+                </span>
+                <span className="rounded-full bg-white/10 px-3 py-1">
+                  3. Unlock badges &amp; climb rank
+                </span>
+              </div>
 
               {/* Level XP Progress Bar */}
               <div className="pt-1 max-w-xl">
@@ -654,24 +669,29 @@ export default function EmployeeArenaPage() {
 
         {/* 6 Interactive Skill Games Grid */}
         <div className="space-y-3">
-          <div className="flex items-center gap-2">
-            <Gamepad2 className="h-5 w-5 text-indigo-600" />
-            <h2 className="text-lg font-bold text-slate-900">
-              Interactive AI Skill Drills
-            </h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Gamepad2 className="h-5 w-5 text-indigo-600" />
+              <h2 className="text-lg font-bold text-slate-900">
+                2-Minute Practice Challenges
+              </h2>
+            </div>
+            <span className="text-xs text-slate-500">
+              Pick any challenge below to earn up to +25 XP
+            </span>
           </div>
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
             {ARENA_GAMES.map((game) => (
               <div
                 key={game.game_key}
-                className="flex flex-col justify-between overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm transition hover:shadow-md"
+                className="flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition hover:border-indigo-300 hover:shadow-md"
               >
                 <div>
                   <div className={`bg-gradient-to-r ${game.accent} p-4 text-white`}>
                     <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-white/85">
                       <span>{game.competency_label}</span>
-                      <span className="rounded-full bg-white/20 px-2 py-0.5">
-                        {game.questions.length} Scenarios
+                      <span className="rounded-full bg-white/20 px-2.5 py-0.5">
+                        {game.questions.length} Quick Questions
                       </span>
                     </div>
                     <h3 className="mt-1.5 text-base font-bold">{game.game_title}</h3>
@@ -682,16 +702,16 @@ export default function EmployeeArenaPage() {
                     </p>
                   </div>
                 </div>
-                <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50 px-4 py-3">
+                <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50/70 px-4 py-3">
                   <span className="text-xs font-semibold text-indigo-600">
                     Up to +25 XP • {game.badge_label}
                   </span>
                   <button
                     type="button"
                     onClick={() => startGame(game)}
-                    className="rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-600"
+                    className="rounded-xl bg-indigo-600 px-4 py-1.5 text-xs font-bold text-white hover:bg-indigo-700 transition"
                   >
-                    Play Drill
+                    Play Now
                   </button>
                 </div>
               </div>
@@ -699,78 +719,161 @@ export default function EmployeeArenaPage() {
           </div>
         </div>
 
-        {/* Badge Vault (Unlocked + Locked) */}
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        {/* Badge Vault (Unlocked first, then Next to Unlock) */}
+        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4">
             <div className="flex items-center gap-2">
               <Award className="h-5 w-5 text-amber-500" />
-              <h2 className="text-lg font-bold text-slate-900">Achievement Badge Vault</h2>
+              <div>
+                <h2 className="text-lg font-bold text-slate-900">Your Badges</h2>
+                <p className="text-xs text-slate-500">
+                  Collect badges by finishing courses, passing assessments, and practicing in the Arena.
+                </p>
+              </div>
             </div>
-            <span className="text-xs font-medium text-slate-500">
-              {unlockedCount} of {badges.length} badges unlocked
+            <span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-bold text-amber-700">
+              {unlockedCount} / {badges.length} Unlocked
             </span>
           </div>
 
           {loading ? (
             <div className="py-8 text-center text-sm text-slate-500">Loading badges...</div>
           ) : (
-            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
-              {badges.map((badge) => (
-                <div
-                  key={badge.badge_key}
-                  className={`rounded-xl border p-4 transition ${
-                    badge.unlocked
-                      ? TIER_STYLES[badge.tier] || TIER_STYLES.BRONZE
-                      : 'border-slate-200 bg-slate-50/70 opacity-75'
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="rounded px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-white/70 text-slate-700">
-                      {badge.tier}
-                    </span>
-                    {badge.unlocked ? (
-                      <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                    ) : (
-                      <Lock className="h-4 w-4 text-slate-400" />
-                    )}
+            <div className="space-y-6">
+              {unlockedBadges.length > 0 && (
+                <div className="space-y-2.5">
+                  <div className="text-xs font-bold uppercase tracking-wider text-emerald-700">
+                    Unlocked ({unlockedBadges.length})
                   </div>
-                  <div className="mt-3 text-sm font-bold text-slate-900">
-                    {badge.badge_name}
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                    {unlockedBadges.map((badge) => (
+                      <div
+                        key={badge.badge_key}
+                        className={`rounded-xl border p-4 transition ${
+                          TIER_STYLES[badge.tier] || TIER_STYLES.BRONZE
+                        }`}
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="rounded bg-white/80 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-700">
+                            {badge.tier}
+                          </span>
+                          <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                        </div>
+                        <div className="mt-3 text-sm font-bold text-slate-900">
+                          {badge.badge_name}
+                        </div>
+                        <p className="mt-1 text-xs text-slate-600">{badge.description}</p>
+                        {badge.unlocked_at && (
+                          <div className="mt-2 text-[10px] font-medium text-slate-500">
+                            Unlocked {new Date(badge.unlocked_at).toLocaleDateString()}
+                          </div>
+                        )}
+                      </div>
+                    ))}
                   </div>
-                  <p className="mt-1 text-xs text-slate-600">
-                    {badge.unlocked ? badge.description : badge.criteria}
-                  </p>
-                  {badge.unlocked && badge.unlocked_at && (
-                    <div className="mt-2 text-[10px] font-medium text-slate-500">
-                      Unlocked {new Date(badge.unlocked_at).toLocaleDateString()}
-                    </div>
-                  )}
                 </div>
-              ))}
+              )}
+
+              {lockedBadges.length > 0 && (
+                <div className="space-y-2.5">
+                  <div className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                    Next Badges to Unlock ({lockedBadges.length})
+                  </div>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                    {lockedBadges.map((badge) => (
+                      <div
+                        key={badge.badge_key}
+                        className="rounded-xl border border-slate-200 bg-slate-50/70 p-4"
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="rounded bg-white px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-600">
+                            {badge.tier}
+                          </span>
+                          <Lock className="h-4 w-4 text-slate-400" />
+                        </div>
+                        <div className="mt-3 text-sm font-bold text-slate-800">
+                          {badge.badge_name}
+                        </div>
+                        <p className="mt-1 text-xs text-slate-500">{badge.criteria}</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>
 
-        {/* Organization XP Engagement Leaderboard */}
+        {/* Team XP Leaderboard (Employees Only) */}
         <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-6 py-4">
             <div className="flex items-center gap-2">
               <Trophy className="h-5 w-5 text-indigo-600" />
-              <h2 className="text-lg font-bold text-slate-900">
-                Organization Learning Engagement Leaderboard
-              </h2>
+              <div>
+                <h2 className="text-lg font-bold text-slate-900">
+                  Team Leaderboard (Employees Only)
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Ranked by XP &amp; completed courses • Organization admins are excluded
+                </p>
+              </div>
             </div>
-            <span className="text-xs text-slate-500">Ranked by XP &amp; Modules</span>
           </div>
+
+          {topThree.length > 0 && (
+            <div className="grid grid-cols-1 gap-3 border-b border-slate-100 bg-slate-50/70 p-5 sm:grid-cols-3">
+              {topThree.map((row) => {
+                const podiumStyle =
+                  row.rank === 1
+                    ? 'border-amber-300 bg-gradient-to-br from-amber-50 to-yellow-50'
+                    : row.rank === 2
+                    ? 'border-slate-300 bg-gradient-to-br from-white to-slate-100'
+                    : 'border-orange-200 bg-gradient-to-br from-orange-50/70 to-white';
+                return (
+                  <div
+                    key={row.user_id}
+                    className={`rounded-xl border p-4 ${podiumStyle} ${
+                      row.is_current_user ? 'ring-2 ring-indigo-500' : ''
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-white/90 px-2.5 py-0.5 text-xs font-extrabold text-slate-800 shadow-sm">
+                        <Crown
+                          className={`h-3.5 w-3.5 ${
+                            row.rank === 1
+                              ? 'text-amber-500'
+                              : row.rank === 2
+                              ? 'text-slate-500'
+                              : 'text-orange-500'
+                          }`}
+                        />
+                        #{row.rank}
+                      </span>
+                      <span className="text-xs font-bold text-indigo-700">
+                        {row.xp_total} XP
+                      </span>
+                    </div>
+                    <div className="mt-2.5 truncate text-sm font-bold text-slate-900">
+                      {row.full_name} {row.is_current_user && '(You)'}
+                    </div>
+                    <div className="truncate text-xs text-slate-500">
+                      {row.designation || 'Employee'} • Lv.{row.level}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
           <div className="overflow-x-auto">
             <table className="min-w-full divide-y divide-slate-200 text-sm">
               <thead className="bg-slate-50 text-left text-xs font-semibold uppercase text-slate-500">
                 <tr>
                   <th className="px-5 py-3">Rank</th>
-                  <th className="px-5 py-3">Learner</th>
+                  <th className="px-5 py-3">Employee</th>
                   <th className="px-5 py-3">Level</th>
                   <th className="px-5 py-3">XP</th>
-                  <th className="px-5 py-3">Modules</th>
+                  <th className="px-5 py-3">Courses</th>
                   <th className="px-5 py-3">Badges</th>
                   <th className="px-5 py-3">Streak</th>
                 </tr>
@@ -779,7 +882,7 @@ export default function EmployeeArenaPage() {
                 {leaderboard.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="px-5 py-6 text-center text-slate-500">
-                      No engagement records yet.
+                      No employee activity yet. Play a challenge or finish a course to take #1!
                     </td>
                   </tr>
                 ) : (

@@ -39,6 +39,7 @@ const LEVEL_BADGE = {
 
 export default function EmployeeLearningPage() {
   const [tab, setTab] = useState('modules');
+  const [statusFilter, setStatusFilter] = useState('ALL');
   const [assessments, setAssessments] = useState([]);
   const [modules, setModules] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -291,6 +292,25 @@ export default function EmployeeLearningPage() {
 
   const completedModCount = modules.filter((m) => m.status === 'COMPLETED').length;
   const completedAssessCount = assessments.filter((a) => a.attempts_count > 0).length;
+
+  const filteredModules = modules.filter((m) => {
+    if (statusFilter === 'TODO') return m.status !== 'COMPLETED';
+    if (statusFilter === 'COMPLETED') return m.status === 'COMPLETED';
+    return true;
+  });
+
+  const filteredAssessments = assessments.filter((a) => {
+    if (statusFilter === 'TODO') return a.attempts_count === 0;
+    if (statusFilter === 'COMPLETED') return a.attempts_count > 0;
+    return true;
+  });
+
+  const nextRecommendedMod =
+    modules.find((m) => m.status === 'IN_PROGRESS') ||
+    modules.find((m) => m.status !== 'COMPLETED') ||
+    null;
+  const nextRecommendedAssess =
+    assessments.find((a) => a.attempts_count === 0) || null;
 
   return (
     <EmployeeShell
@@ -584,6 +604,65 @@ export default function EmployeeLearningPage() {
                 >
                   Back to Catalog
                 </button>
+              </div>
+            </div>
+
+            {/* 4-Step Visual Progress Stepper */}
+            <div className="border-b border-slate-200 bg-slate-50/80 px-6 py-3">
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                {(activeModule.lessons || []).map((lesson, idx) => {
+                  const isDone = (activeModule.completed_lesson_ids || []).includes(lesson.id);
+                  const isCurrent = activeLessonId === lesson.id;
+                  const shortLabel =
+                    lesson.type === 'video'
+                      ? 'Watch Video'
+                      : lesson.type === 'visual'
+                      ? 'Visual Blueprint'
+                      : 'Playbook';
+                  return (
+                    <button
+                      key={lesson.id}
+                      type="button"
+                      onClick={() => setActiveLessonId(lesson.id)}
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-semibold transition ${
+                        isCurrent
+                          ? 'border-blue-600 bg-blue-600 text-white shadow-sm'
+                          : isDone
+                          ? 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                          : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-100'
+                      }`}
+                    >
+                      {isDone && !isCurrent ? (
+                        <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                      ) : (
+                        <span className="text-[11px] opacity-80">{idx + 1}.</span>
+                      )}
+                      <span>{shortLabel}</span>
+                    </button>
+                  );
+                })}
+                {activeModule.quiz_questions?.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setActiveLessonId('__quiz__')}
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-semibold transition ${
+                      activeLessonId === '__quiz__'
+                        ? 'border-indigo-600 bg-indigo-600 text-white shadow-sm'
+                        : activeModule.quiz_passed
+                        ? 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                        : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-100'
+                    }`}
+                  >
+                    {activeModule.quiz_passed && activeLessonId !== '__quiz__' ? (
+                      <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                    ) : (
+                      <span className="text-[11px] opacity-80">
+                        {(activeModule.lessons?.length || 0) + 1}.
+                      </span>
+                    )}
+                    <span>Pass Quiz</span>
+                  </button>
+                )}
               </div>
             </div>
 
@@ -926,51 +1005,118 @@ export default function EmployeeLearningPage() {
         {/* CATALOG VIEW WHEN NO MODULE OR EXAM IS OPEN */}
         {!activeModule && !activeAssessment && !attemptReview && (
           <>
-            {/* Navigation Tabs */}
-            <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white p-2 shadow-sm">
-              <div className="flex gap-2">
+            {/* Learner-Friendly Intro + Quick Next Step Card */}
+            <div className="overflow-hidden rounded-2xl border border-blue-100 bg-gradient-to-r from-slate-900 via-blue-950 to-indigo-950 p-6 text-white shadow-sm">
+              <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+                <div className="max-w-2xl space-y-2">
+                  <div className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-blue-200">
+                    <Sparkles className="h-3.5 w-3.5 text-amber-300" />
+                    Step-by-step AI Learning
+                  </div>
+                  <h2 className="text-xl font-bold tracking-tight sm:text-2xl">
+                    Learn practical AI skills, then test what you know
+                  </h2>
+                  <p className="text-xs leading-relaxed text-slate-300 sm:text-sm">
+                    <strong className="text-white">Courses</strong> teach you real AI habits in 10–15 minutes with a video, diagram, and short quiz.{' '}
+                    <strong className="text-white">Skill Assessments</strong> measure your official readiness score and unlock personalized training.
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap gap-2.5 shrink-0">
+                  {nextRecommendedMod ? (
+                    <button
+                      type="button"
+                      onClick={() => openModuleStudio(nextRecommendedMod)}
+                      className="inline-flex items-center gap-2 rounded-xl bg-blue-500 px-4 py-2.5 text-xs font-bold text-white shadow hover:bg-blue-400 transition"
+                    >
+                      <Play className="h-3.5 w-3.5" />
+                      {nextRecommendedMod.status === 'IN_PROGRESS' ? 'Resume:' : 'Start:'}{' '}
+                      <span className="max-w-[180px] truncate">{nextRecommendedMod.title}</span>
+                    </button>
+                  ) : nextRecommendedAssess ? (
+                    <button
+                      type="button"
+                      onClick={() => handleStartAssessment(nextRecommendedAssess)}
+                      className="inline-flex items-center gap-2 rounded-xl bg-indigo-500 px-4 py-2.5 text-xs font-bold text-white shadow hover:bg-indigo-400 transition"
+                    >
+                      <ClipboardCheck className="h-3.5 w-3.5" />
+                      Take Assessment
+                    </button>
+                  ) : (
+                    <div className="inline-flex items-center gap-2 rounded-xl border border-emerald-400/30 bg-emerald-500/20 px-4 py-2.5 text-xs font-semibold text-emerald-200">
+                      <CheckCircle2 className="h-4 w-4 text-emerald-300" />
+                      All courses &amp; tests completed!
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Navigation Tabs + Status Filter */}
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-2.5 shadow-sm">
+              <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
                   onClick={() => setTab('modules')}
-                  className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition ${
+                  className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition ${
                     tab === 'modules'
-                      ? 'bg-slate-900 text-white'
+                      ? 'bg-slate-900 text-white shadow-sm'
                       : 'text-slate-600 hover:bg-slate-100'
                   }`}
                 >
                   <BookOpen className="h-4 w-4" />
-                  Training Modules ({completedModCount}/{modules.length})
+                  Courses ({completedModCount}/{modules.length})
                 </button>
                 <button
                   type="button"
                   onClick={() => setTab('assessments')}
-                  className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition ${
+                  className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition ${
                     tab === 'assessments'
-                      ? 'bg-slate-900 text-white'
+                      ? 'bg-slate-900 text-white shadow-sm'
                       : 'text-slate-600 hover:bg-slate-100'
                   }`}
                 >
                   <ClipboardCheck className="h-4 w-4" />
-                  Assessments ({completedAssessCount}/{assessments.length})
+                  Skill Assessments ({completedAssessCount}/{assessments.length})
                 </button>
               </div>
-              <div className="px-3 text-xs text-slate-500">
-                Video lessons, architectural diagrams &amp; scenario exams
+
+              <div className="flex items-center gap-1 rounded-xl bg-slate-100 p-1 text-xs font-semibold">
+                {[
+                  { key: 'ALL', label: 'All' },
+                  { key: 'TODO', label: 'To Do' },
+                  { key: 'COMPLETED', label: 'Completed' },
+                ].map((f) => (
+                  <button
+                    key={f.key}
+                    type="button"
+                    onClick={() => setStatusFilter(f.key)}
+                    className={`rounded-lg px-3 py-1.5 transition ${
+                      statusFilter === f.key
+                        ? 'bg-white text-slate-900 shadow-sm'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
               </div>
             </div>
 
             {loading ? (
-              <div className="rounded-xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">
+              <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">
                 Loading your personalized learning curriculum...
               </div>
             ) : tab === 'modules' ? (
-              modules.length === 0 ? (
-                <div className="rounded-xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">
-                  No training modules have been assigned to you yet.
+              filteredModules.length === 0 ? (
+                <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">
+                  {modules.length === 0
+                    ? 'No courses have been assigned to you yet.'
+                    : 'No courses match this filter. Try selecting "All".'}
                 </div>
               ) : (
                 <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
-                  {modules.map((mod) => (
+                  {filteredModules.map((mod) => (
                     <div
                       key={mod.assignment_id}
                       className="group flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition hover:border-blue-300 hover:shadow-md"
@@ -1009,7 +1155,13 @@ export default function EmployeeLearningPage() {
                             </span>
                             <StatusBadge
                               status={mod.status === 'COMPLETED' ? 'ACTIVE' : 'PENDING'}
-                              label={mod.status}
+                              label={
+                                mod.status === 'COMPLETED'
+                                  ? 'Done'
+                                  : mod.status === 'IN_PROGRESS'
+                                  ? 'In Progress'
+                                  : 'New'
+                              }
                             />
                           </div>
                           <h3 className="text-base font-bold text-slate-900 leading-snug">
@@ -1023,7 +1175,7 @@ export default function EmployeeLearningPage() {
 
                           <div className="flex flex-wrap items-center gap-3 pt-1 text-[11px] text-slate-500">
                             <span className="inline-flex items-center gap-1">
-                              <Clock className="h-3.5 w-3.5" /> {mod.estimated_minutes} min
+                              <Clock className="h-3.5 w-3.5" /> ~{mod.estimated_minutes} min
                             </span>
                             {mod.lessons?.length > 0 && (
                               <span className="inline-flex items-center gap-1">
@@ -1041,17 +1193,17 @@ export default function EmployeeLearningPage() {
                         </div>
                       </div>
 
-                      <div className="border-t border-slate-100 bg-slate-50 px-5 py-3.5 space-y-2.5">
+                      <div className="border-t border-slate-100 bg-slate-50/70 px-5 py-3.5 space-y-2.5">
                         <div>
                           <div className="flex justify-between text-[11px] font-medium text-slate-600">
-                            <span>Progress</span>
+                            <span>Your Progress</span>
                             <span>{Math.round(mod.progress_percent || 0)}%</span>
                           </div>
-                          <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
+                          <div className="mt-1 h-2 w-full overflow-hidden rounded-full bg-slate-200">
                             <div
                               className={`h-full rounded-full ${
                                 mod.status === 'COMPLETED'
-                                  ? 'bg-emerald-600'
+                                  ? 'bg-emerald-500'
                                   : 'bg-blue-600'
                               }`}
                               style={{ width: `${mod.progress_percent || 0}%` }}
@@ -1061,13 +1213,17 @@ export default function EmployeeLearningPage() {
                         <button
                           type="button"
                           onClick={() => openModuleStudio(mod)}
-                          className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-600"
+                          className={`flex w-full items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-bold transition ${
+                            mod.status === 'COMPLETED'
+                              ? 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
+                              : 'bg-blue-600 text-white hover:bg-blue-700'
+                          }`}
                         >
                           <Play className="h-3.5 w-3.5" />
                           {mod.status === 'COMPLETED'
                             ? 'Review Course'
                             : mod.status === 'IN_PROGRESS'
-                            ? 'Continue Learning'
+                            ? 'Continue Course'
                             : 'Start Course'}
                         </button>
                       </div>
@@ -1075,16 +1231,18 @@ export default function EmployeeLearningPage() {
                   ))}
                 </div>
               )
-            ) : assessments.length === 0 ? (
-              <div className="rounded-xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">
-                No assessments have been assigned to you yet.
+            ) : filteredAssessments.length === 0 ? (
+              <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">
+                {assessments.length === 0
+                  ? 'No assessments have been assigned to you yet.'
+                  : 'No assessments match this filter. Try selecting "All".'}
               </div>
             ) : (
               <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-                {assessments.map((item) => (
+                {filteredAssessments.map((item) => (
                   <div
                     key={item.assignment_id}
-                    className="flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
+                    className="flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition hover:border-indigo-300 hover:shadow-md"
                   >
                     <div>
                       {item.cover_image_url && (
@@ -1106,8 +1264,8 @@ export default function EmployeeLearningPage() {
                             </h3>
                           </div>
                           <StatusBadge
-                            status={item.status === 'COMPLETED' ? 'ACTIVE' : 'PENDING'}
-                            label={item.status}
+                            status={item.attempts_count > 0 ? 'ACTIVE' : 'PENDING'}
+                            label={item.attempts_count > 0 ? 'Completed' : 'To Do'}
                           />
                         </div>
                         {item.description && (
@@ -1117,32 +1275,29 @@ export default function EmployeeLearningPage() {
                         )}
 
                         <div className="flex flex-wrap gap-2 text-xs text-slate-600">
-                          <span className="rounded-md bg-slate-100 px-2.5 py-1">
+                          <span className="rounded-lg bg-slate-100 px-2.5 py-1">
                             {item.question_count} Questions
                           </span>
-                          <span className="rounded-md bg-slate-100 px-2.5 py-1">
+                          <span className="rounded-lg bg-slate-100 px-2.5 py-1">
                             ~{item.estimated_minutes || 15} min
                           </span>
-                          <span className="rounded-md bg-slate-100 px-2.5 py-1">
+                          <span className="rounded-lg bg-slate-100 px-2.5 py-1">
                             Pass: {item.passing_score}%
                           </span>
-                          <span className="rounded-md bg-slate-100 px-2.5 py-1">
-                            Attempts: {item.attempts_count}
-                          </span>
                           {item.latest_score !== null && (
-                            <span className="rounded-md bg-emerald-100 px-2.5 py-1 font-bold text-emerald-800">
-                              Latest: {item.latest_score}%
+                            <span className="rounded-lg bg-emerald-100 px-2.5 py-1 font-bold text-emerald-800">
+                              Your Score: {item.latest_score}%
                             </span>
                           )}
                         </div>
                       </div>
                     </div>
 
-                    <div className="flex flex-wrap gap-2 border-t border-slate-100 bg-slate-50 px-5 py-3.5">
+                    <div className="flex flex-wrap gap-2 border-t border-slate-100 bg-slate-50/70 px-5 py-3.5">
                       <button
                         type="button"
                         onClick={() => handleStartAssessment(item)}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700"
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2 text-xs font-bold text-white hover:bg-blue-700 transition"
                       >
                         <Play className="h-3.5 w-3.5" />
                         {item.attempts_count > 0 ? 'Retake Assessment' : 'Start Assessment'}
@@ -1151,10 +1306,10 @@ export default function EmployeeLearningPage() {
                         <button
                           type="button"
                           onClick={() => handleOpenLastReview(item.latest_attempt_id)}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition"
                         >
                           <Award className="h-3.5 w-3.5 text-indigo-600" />
-                          View Detailed Answer Review
+                          Review Answers
                         </button>
                       )}
                     </div>

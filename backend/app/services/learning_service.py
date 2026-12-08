@@ -1699,7 +1699,7 @@ def get_org_gamification_leaderboard(
         db.scalars(
             select(User).where(
                 User.organization_id == org_id,
-                User.role != UserRole.SUPERADMIN.value,
+                User.role == UserRole.EMPLOYEE.value,
                 User.status == "ACTIVE",
             )
         ).all()

@@ -592,10 +592,12 @@ def test_curriculum_seeder_module_quiz_review_and_leaderboard(analytics_env) -> 
         assert quiz_res.json()["passed"] is True
         assert quiz_res.json()["module_status"] == "COMPLETED"
 
-        # Leaderboard and enriched gamification badge catalog must be returned.
+        # Leaderboard and enriched gamification badge catalog must be returned (employees only).
         lb_res = client.get("/api/learning/leaderboard")
         assert lb_res.status_code == 200
-        assert len(lb_res.json()) >= 4
+        lb_rows = lb_res.json()
+        assert len(lb_rows) == 4
+        assert all(r["full_name"] != "Arjun Mehta" and r["full_name"] != "Priya Nair" for r in lb_rows)
 
         me_res = client.get("/api/analytics/employee/me")
         assert me_res.status_code == 200
