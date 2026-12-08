@@ -390,6 +390,7 @@ def create_assessment(
     difficulty: str = "STANDARD",
     estimated_minutes: int = 15,
     cover_image_url: str | None = None,
+    record_audit: bool = True,
 ) -> Assessment:
     """Create an organization assessment with competency-mapped questions."""
     if not questions:
@@ -442,16 +443,17 @@ def create_assessment(
             )
         )
 
-    db.add(
-        AuditLog(
-            organization_id=org_id,
-            actor_user_id=actor.id,
-            action="ASSESSMENT_CREATED",
-            target_type="ASSESSMENT",
-            target_id=str(assessment.id),
-            description=f"Created assessment '{assessment.title}' with {len(questions)} questions.",
+    if record_audit:
+        db.add(
+            AuditLog(
+                organization_id=org_id,
+                actor_user_id=actor.id,
+                action="ASSESSMENT_CREATED",
+                target_type="ASSESSMENT",
+                target_id=str(assessment.id),
+                description=f"Created assessment '{assessment.title}' with {len(questions)} questions.",
+            )
         )
-    )
     db.commit()
     db.refresh(assessment)
     return assessment
@@ -477,6 +479,7 @@ def assign_assessment_to_users(
     user_ids: list[uuid.UUID],
     *,
     due_at: datetime | None = None,
+    record_audit: bool = True,
 ) -> int:
     """Assign an assessment to target users within org_id."""
     assessment = db.scalar(
@@ -525,16 +528,17 @@ def assign_assessment_to_users(
             )
             assigned_count += 1
 
-    db.add(
-        AuditLog(
-            organization_id=org_id,
-            actor_user_id=actor.id,
-            action="ASSESSMENT_ASSIGNED",
-            target_type="ASSESSMENT",
-            target_id=str(assessment.id),
-            description=f"Assigned assessment '{assessment.title}' to {assigned_count} users.",
+    if record_audit:
+        db.add(
+            AuditLog(
+                organization_id=org_id,
+                actor_user_id=actor.id,
+                action="ASSESSMENT_ASSIGNED",
+                target_type="ASSESSMENT",
+                target_id=str(assessment.id),
+                description=f"Assigned assessment '{assessment.title}' to {assigned_count} users.",
+            )
         )
-    )
     db.commit()
     return assigned_count
 
@@ -555,6 +559,7 @@ def create_training_module(
     video_duration_seconds: int = 300,
     lessons: list[dict[str, Any]] | None = None,
     quiz_questions: list[dict[str, Any]] | None = None,
+    record_audit: bool = True,
 ) -> TrainingModule:
     """Create a training module scoped to org_id."""
     comp_key = validate_competency_key(competency_key)
@@ -576,16 +581,17 @@ def create_training_module(
     )
     db.add(module)
     db.flush()
-    db.add(
-        AuditLog(
-            organization_id=org_id,
-            actor_user_id=actor.id,
-            action="TRAINING_MODULE_CREATED",
-            target_type="TRAINING_MODULE",
-            target_id=str(module.id),
-            description=f"Created training module '{module.title}'.",
+    if record_audit:
+        db.add(
+            AuditLog(
+                organization_id=org_id,
+                actor_user_id=actor.id,
+                action="TRAINING_MODULE_CREATED",
+                target_type="TRAINING_MODULE",
+                target_id=str(module.id),
+                description=f"Created training module '{module.title}'.",
+            )
         )
-    )
     db.commit()
     db.refresh(module)
     return module
@@ -608,6 +614,8 @@ def assign_training_module_to_users(
     org_id: uuid.UUID,
     module_id: uuid.UUID,
     user_ids: list[uuid.UUID],
+    *,
+    record_audit: bool = True,
 ) -> int:
     """Assign a training module to target users inside org_id and log activity."""
     module = db.scalar(
@@ -669,22 +677,53 @@ def assign_training_module_to_users(
             )
             assigned_count += 1
 
-    db.add(
-        AuditLog(
-            organization_id=org_id,
-            actor_user_id=actor.id,
-            action="TRAINING_MODULE_ASSIGNED",
-            target_type="TRAINING_MODULE",
-            target_id=str(module.id),
-            description=f"Assigned training module '{module.title}' to {assigned_count} users.",
+    if record_audit:
+        db.add(
+            AuditLog(
+                organization_id=org_id,
+                actor_user_id=actor.id,
+                action="TRAINING_MODULE_ASSIGNED",
+                target_type="TRAINING_MODULE",
+                target_id=str(module.id),
+                description=f"Assigned training module '{module.title}' to {assigned_count} users.",
+            )
         )
-    )
     db.commit()
     return assigned_count
 
 
+def _ensure_org_starter_curriculum_if_empty(db: Session, user: User) -> None:
+    """Lazily load starter curriculum & assignments when an org has zero courses & assessments."""
+    total_assessments = int(
+        db.scalar(
+            select(func.count(Assessment.id)).where(
+                Assessment.organization_id == user.organization_id
+            )
+        )
+        or 0
+    )
+    total_modules = int(
+        db.scalar(
+            select(func.count(TrainingModule.id)).where(
+                TrainingModule.organization_id == user.organization_id
+            )
+        )
+        or 0
+    )
+    if total_assessments == 0 and total_modules == 0:
+        from app.services.seed_service import seed_organization_curriculum
+
+        seed_organization_curriculum(
+            db,
+            org_id=user.organization_id,
+            actor=user,
+            assign_to_employees=True,
+        )
+
+
 def list_employee_assessments(db: Session, user: User) -> list[dict[str, Any]]:
-    """List assessments assigned to the current employee (or active in org if none assigned)."""
+    """List assessments assigned to the current employee (or seed starter org catalog if empty)."""
+    _ensure_org_starter_curriculum_if_empty(db, user)
     assignments = list(
         db.scalars(
             select(AssessmentAssignment)
@@ -1132,6 +1171,7 @@ def submit_assessment_attempt(
 
 def list_employee_modules(db: Session, user: User) -> list[ModuleAssignment]:
     """List training module assignments for the current employee."""
+    _ensure_org_starter_curriculum_if_empty(db, user)
     return list(
         db.scalars(
             select(ModuleAssignment)

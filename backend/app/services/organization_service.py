@@ -8,6 +8,7 @@ from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
+from app.core.tenant import set_rls_tenant_context
 from app.models import (
     AuditLog,
     Department,
@@ -125,6 +126,18 @@ def create_organization_with_admin(
         db.refresh(org)
         db.refresh(admin_user)
         db.refresh(invitation)
+
+        if org.status == OrganizationStatus.ACTIVE.value:
+            from app.services.seed_service import seed_organization_curriculum
+
+            set_rls_tenant_context(db, organization_id=org.id, is_superadmin=True)
+            seed_organization_curriculum(
+                db,
+                org_id=org.id,
+                actor=admin_user,
+                assign_to_employees=False,
+            )
+
         return org, admin_user, invitation, raw_token
     except HTTPException:
         db.rollback()

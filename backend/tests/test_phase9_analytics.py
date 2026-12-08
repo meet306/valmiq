@@ -541,11 +541,21 @@ def test_curriculum_seeder_module_quiz_review_and_leaderboard(analytics_env) -> 
     summary = seed_demo_organization_and_activity(db)
     assert summary["organization_code"] == "APEX"
     assert summary["modules_added"] == 8
-    assert summary["assessments_added"] == 3
+    assert summary["assessments_added"] == 8
     # Second run must be idempotent without duplicating records.
     second = seed_demo_organization_and_activity(db)
     assert second["modules_added"] == 0
     assert second["assessments_added"] == 0
+    from app.models import TrainingModule
+
+    first_mod_db = db.scalar(
+        select(TrainingModule).where(
+            TrainingModule.title == "Prompt Architecture & Structured Outputs"
+        )
+    )
+    correct_idx_by_qid = {
+        q["id"]: q["correct_index"] for q in first_mod_db.quiz_json
+    }
     db.close()
 
     with TestClient(app) as client:
@@ -578,9 +588,9 @@ def test_curriculum_seeder_module_quiz_review_and_leaderboard(analytics_env) -> 
         assert l_res.status_code == 200
         assert lesson_id in l_res.json()["completed_lesson_ids"]
 
-        # Submit in-module knowledge-check quiz (all option 0 is canonical right answer in seeded curriculum).
+        # Submit in-module knowledge-check quiz with the canonical right answers.
         q_answers = [
-            {"question_id": q["id"], "selected_index": 0}
+            {"question_id": q["id"], "selected_index": correct_idx_by_qid[q["id"]]}
             for q in first_mod["quiz_questions"]
         ]
         quiz_res = client.post(
@@ -613,7 +623,8 @@ def test_curriculum_seeder_module_quiz_review_and_leaderboard(analytics_env) -> 
             for a in assess_res.json()
             if a["title"] == "Velmiq 8-Competency AI Readiness Diagnostic"
         )
-        assert len(diag["questions"]) == 16
+        assert len(diag["questions"]) == 24
+        assert len(assess_res.json()) == 8
         start_res = client.post(
             f"/api/learning/assessments/{diag['assessment_id']}/start",
             headers={"X-CSRF-Token": csrf},
@@ -632,7 +643,7 @@ def test_curriculum_seeder_module_quiz_review_and_leaderboard(analytics_env) -> 
         )
         assert submit_res.status_code == 200
         assert submit_res.json()["status"] == "SUBMITTED"
-        assert len(submit_res.json()["question_reviews"]) == 16
+        assert len(submit_res.json()["question_reviews"]) == 24
         assert submit_res.json()["question_reviews"][0]["explanation"]
 
 
@@ -725,3 +736,96 @@ def test_superadmin_platform_reset_security_and_clean_wipe(analytics_env) -> Non
     skipped = seed_all_active_organizations(db_check)
     assert skipped["demo"]["organization_code"] == "SKIPPED_AFTER_RESET"
     db_check.close()
+
+
+def test_auto_seed_on_new_org_and_employee_activation(analytics_env, monkeypatch) -> None:
+    app, session_local, _ = analytics_env
+    from app.models import AssessmentQuestion, Organization, User, UserRole, UserStatus
+    from app.services import email_service
+    from app.services.invitation_service import accept_invitation
+
+    monkeypatch.setattr(
+        email_service,
+        "send_invitation_email",
+        lambda *_args, **_kwargs: (True, None),
+    )
+
+    with TestClient(app) as client:
+        sa_login = client.post(
+            "/api/auth/login",
+            json={"identifier": "root@velmiq.local", "password": "RootPassword!2026"},
+        )
+        assert sa_login.status_code == 200
+        sa_csrf = sa_login.json()["csrf_token"]
+
+        # Creating a new organization auto-seeds 8 courses + 8 real-world assessments (100 questions).
+        org_res = client.post(
+            "/api/superadmin/organizations",
+            headers={"X-CSRF-Token": sa_csrf},
+            json={
+                "name": "Infopercept",
+                "organization_code": "INFOP",
+                "official_email": "ops@infopercept.example.com",
+                "admin_full_name": "Meet Admin",
+                "admin_email": "meet@infopercept.example.com",
+                "admin_employee_id": "INF-ADM-1",
+            },
+        )
+        assert org_res.status_code == 201
+
+    db = session_local()
+    info_org = db.scalar(
+        select(Organization).where(Organization.organization_code == "INFOP")
+    )
+    assert info_org is not None
+    questions = list(
+        db.scalars(
+            select(AssessmentQuestion).where(
+                AssessmentQuestion.organization_id == info_org.id
+            )
+        ).all()
+    )
+    assert len(questions) == 100
+    distinct_correct = {q.correct_option_index for q in questions}
+    assert len(distinct_correct) >= 3
+
+    # Create & activate a new employee via invitation -> auto-assigned all 8 courses + 8 assessments.
+    from app.schemas.user import EmployeeCreateRequest
+    from app.services.user_service import create_employee
+
+    info_admin = db.scalar(
+        select(User).where(
+            User.organization_id == info_org.id,
+            User.role == UserRole.ORGANIZATION_ADMIN.value,
+        )
+    )
+    emp, _inv, raw_token = create_employee(
+        db,
+        _settings(),
+        info_admin,
+        info_org.id,
+        EmployeeCreateRequest(
+            full_name="Krish Patel",
+            email="krish@infopercept.example.com",
+            employee_id="INF-101",
+            designation="Security Analyst",
+        ),
+    )
+    activated = accept_invitation(db, _settings(), raw_token, "StrongPass!2026")
+    assert activated.status == UserStatus.ACTIVE.value
+    db.close()
+
+    with TestClient(app) as client:
+        emp_login = client.post(
+            "/api/auth/login",
+            json={
+                "identifier": "krish@infopercept.example.com",
+                "password": "StrongPass!2026",
+            },
+        )
+        assert emp_login.status_code == 200
+        my_mods = client.get("/api/learning/my-modules").json()
+        my_assess = client.get("/api/learning/my-assessments").json()
+        assert len(my_mods) == 8
+        assert len(my_assess) == 8
+        assert sum(a["question_count"] for a in my_assess) == 100

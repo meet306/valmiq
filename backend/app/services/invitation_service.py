@@ -8,7 +8,7 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
-from app.core.tenant import enable_rls_auth_bypass
+from app.core.tenant import enable_rls_auth_bypass, set_rls_tenant_context
 from app.core.security import (
     generate_secure_token,
     hash_password,
@@ -214,6 +214,28 @@ def accept_invitation(
     )
     db.commit()
     db.refresh(user)
+
+    if user.role == UserRole.EMPLOYEE.value:
+        from app.services.seed_service import ensure_employee_assigned_curriculum
+
+        set_rls_tenant_context(db, organization_id=org.id, is_superadmin=False)
+        org_admin = db.scalar(
+            select(User)
+            .where(
+                User.organization_id == org.id,
+                User.role == UserRole.ORGANIZATION_ADMIN.value,
+            )
+            .limit(1)
+        )
+        seed_actor = org_admin if org_admin is not None else user
+        ensure_employee_assigned_curriculum(
+            db,
+            org_id=org.id,
+            actor=seed_actor,
+            employee=user,
+        )
+        enable_rls_auth_bypass(db)
+
     return user
 
 

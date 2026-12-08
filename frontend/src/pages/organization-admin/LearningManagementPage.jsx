@@ -44,6 +44,9 @@ export default function LearningManagementPage() {
   const [qComp, setQComp] = useState('prompt_engineering');
   const [qOpt0, setQOpt0] = useState('');
   const [qOpt1, setQOpt1] = useState('');
+  const [qOpt2, setQOpt2] = useState('');
+  const [qOpt3, setQOpt3] = useState('');
+  const [qExplanation, setQExplanation] = useState('');
   const [qCorrect, setQCorrect] = useState(0);
   const [draftQuestions, setDraftQuestions] = useState([]);
 
@@ -83,24 +86,34 @@ export default function LearningManagementPage() {
   }, [loadAll]);
 
   const addDraftQuestion = () => {
-    if (!qPrompt.trim() || !qOpt0.trim() || !qOpt1.trim()) {
+    const options = [qOpt0.trim(), qOpt1.trim(), qOpt2.trim(), qOpt3.trim()].filter(
+      Boolean
+    );
+    if (!qPrompt.trim() || options.length < 2) {
       setError('Enter question prompt and at least two answer options.');
       return;
     }
+    const safeCorrectIdx =
+      Number(qCorrect) >= 0 && Number(qCorrect) < options.length ? Number(qCorrect) : 0;
     setError('');
     setDraftQuestions((prev) => [
       ...prev,
       {
         competency_key: qComp,
         prompt_text: qPrompt.trim(),
-        options: [qOpt0.trim(), qOpt1.trim()],
-        correct_option_index: Number(qCorrect),
+        options,
+        correct_option_index: safeCorrectIdx,
+        explanation: qExplanation.trim() || null,
         max_score: 10.0,
       },
     ]);
     setQPrompt('');
     setQOpt0('');
     setQOpt1('');
+    setQOpt2('');
+    setQOpt3('');
+    setQExplanation('');
+    setQCorrect(0);
   };
 
   const handleCreateAssessment = async (e) => {
@@ -208,7 +221,7 @@ export default function LearningManagementPage() {
                 Velmiq Starter AI Curriculum Catalog
               </div>
               <p className="mt-0.5 text-xs text-slate-600">
-                Load all 8 competency video/visual training modules (with interactive mastery quizzes) and 3 in-depth scenario assessments and assign them to active employees.
+                Sync all 8 competency video/visual courses (with interactive mastery quizzes) and 8 in-depth real-world scenario assessments (100 questions) and assign them to active employees.
               </p>
             </div>
             <button
@@ -227,7 +240,7 @@ export default function LearningManagementPage() {
               className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
             >
               <Sparkles className="h-4 w-4" />
-              Load Full 8-Skill Curriculum
+              Sync All 8 Courses &amp; 8 Assessments
             </button>
           </div>
         )}
@@ -314,22 +327,43 @@ export default function LearningManagementPage() {
                     placeholder="Question prompt"
                     className="block w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
                   />
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                     <input
                       type="text"
                       value={qOpt0}
                       onChange={(e) => setQOpt0(e.target.value)}
-                      placeholder="Option 1"
+                      placeholder="Option 1 (required)"
                       className="rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
                     />
                     <input
                       type="text"
                       value={qOpt1}
                       onChange={(e) => setQOpt1(e.target.value)}
-                      placeholder="Option 2"
+                      placeholder="Option 2 (required)"
+                      className="rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                    />
+                    <input
+                      type="text"
+                      value={qOpt2}
+                      onChange={(e) => setQOpt2(e.target.value)}
+                      placeholder="Option 3 (recommended)"
+                      className="rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                    />
+                    <input
+                      type="text"
+                      value={qOpt3}
+                      onChange={(e) => setQOpt3(e.target.value)}
+                      placeholder="Option 4 (recommended)"
                       className="rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
                     />
                   </div>
+                  <input
+                    type="text"
+                    value={qExplanation}
+                    onChange={(e) => setQExplanation(e.target.value)}
+                    placeholder="Answer rationale / explanation shown after submission (optional)"
+                    className="block w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                  />
                   <div className="flex items-center justify-between">
                     <select
                       value={qCorrect}
@@ -338,6 +372,8 @@ export default function LearningManagementPage() {
                     >
                       <option value={0}>Correct: Option 1</option>
                       <option value={1}>Correct: Option 2</option>
+                      <option value={2}>Correct: Option 3</option>
+                      <option value={3}>Correct: Option 4</option>
                     </select>
                     <button
                       type="button"
