@@ -9,7 +9,6 @@ import EmployeeArenaPage from './pages/employee/EmployeeArenaPage';
 import EmployeeLearningPage from './pages/employee/EmployeeLearningPage';
 import EmployeeOverviewPage from './pages/employee/EmployeeOverviewPage';
 import EmployeeProfilePage from './pages/employee/EmployeeProfilePage';
-import EmployeeSettingsPage from './pages/employee/EmployeeSettingsPage';
 import AddEmployeePage from './pages/organization-admin/AddEmployeePage';
 import AddSubAdminPage from './pages/organization-admin/AddSubAdminPage';
 import DepartmentsPage from './pages/organization-admin/DepartmentsPage';
@@ -427,7 +426,7 @@ export default function App() {
           path="/employee/settings"
           element={
             <ProtectedRoute allowedRoles={['EMPLOYEE']}>
-              <EmployeeSettingsPage />
+              <Navigate to="/employee/profile" replace />
             </ProtectedRoute>
           }
         />
@@ -435,7 +434,7 @@ export default function App() {
           path="/employee/change-password"
           element={
             <ProtectedRoute allowedRoles={['EMPLOYEE']}>
-              <EmployeeSettingsPage focusPassword />
+              <Navigate to="/employee/profile" replace />
             </ProtectedRoute>
           }
         />
