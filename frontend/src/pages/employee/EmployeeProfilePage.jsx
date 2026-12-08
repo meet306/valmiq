@@ -79,41 +79,41 @@ export default function EmployeeProfilePage() {
         <AlertBanner type="error" message={error} onClose={() => setError('')} />
         <AlertBanner type="success" message={success} onClose={() => setSuccess('')} />
 
-        {/* Full-Width Responsive Identity Banner */}
-        <div className="overflow-hidden rounded-2xl bg-gradient-to-r from-slate-900 via-blue-950 to-indigo-900 p-5 sm:p-6 text-white shadow-md">
+        {/* Full-Width Responsive Identity Card */}
+        <div className="overflow-hidden rounded-2xl border border-slate-200 border-l-4 border-l-blue-600 bg-white p-5 sm:p-6 shadow-sm">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-4 min-w-0">
-              <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-white/15 text-lg font-bold text-white ring-1 ring-white/25">
+              <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border border-blue-200 bg-blue-50 text-lg font-bold text-blue-700">
                 {getInitials(profile?.full_name || user?.full_name)}
               </div>
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="truncate text-lg sm:text-xl font-bold">
+                  <h2 className="truncate text-lg sm:text-xl font-bold text-slate-900">
                     {profile?.full_name || user?.full_name}
                   </h2>
                   <StatusBadge status={profile?.status || user?.status} />
                 </div>
-                <p className="mt-0.5 truncate text-xs sm:text-sm text-blue-200">
+                <p className="mt-0.5 truncate text-xs sm:text-sm text-slate-600">
                   {profile?.designation || 'Employee'} •{' '}
                   {profile?.department_name || 'Unassigned Department'}
                 </p>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-2 text-xs text-slate-200 sm:text-right">
+            <div className="grid grid-cols-1 gap-1.5 text-xs text-slate-600 sm:text-right">
               <div className="inline-flex items-center gap-1.5 sm:justify-end">
-                <Building2 className="h-3.5 w-3.5 text-blue-300 shrink-0" />
-                <span className="truncate">
+                <Building2 className="h-3.5 w-3.5 text-blue-600 shrink-0" />
+                <span className="truncate font-medium text-slate-800">
                   {user?.organization?.name} ({user?.organization?.organization_code})
                 </span>
               </div>
               <div className="inline-flex items-center gap-1.5 sm:justify-end">
-                <Mail className="h-3.5 w-3.5 text-blue-300 shrink-0" />
+                <Mail className="h-3.5 w-3.5 text-slate-400 shrink-0" />
                 <span className="truncate">{profile?.email || user?.email}</span>
               </div>
               <div className="inline-flex items-center gap-1.5 sm:justify-end">
-                <IdCard className="h-3.5 w-3.5 text-blue-300 shrink-0" />
-                <span className="font-mono">
+                <IdCard className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                <span className="font-mono text-slate-700">
                   {profile?.employee_id || user?.employee_id || '-'}
                 </span>
               </div>

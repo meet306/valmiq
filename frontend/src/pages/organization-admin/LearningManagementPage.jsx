@@ -215,7 +215,7 @@ export default function LearningManagementPage() {
         <AlertBanner type="success" message={success} onClose={() => setSuccess('')} />
 
         {canManageAssess && canManageTrain && (
-          <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-indigo-200 bg-gradient-to-r from-indigo-50 to-blue-50 p-5">
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 border-l-4 border-l-indigo-600 bg-white p-5 shadow-sm">
             <div>
               <div className="text-sm font-bold text-slate-900">
                 Velmiq Starter AI Curriculum Catalog
