@@ -492,3 +492,42 @@ def test_forgot_password_reset_and_change_password(phase5_env) -> None:
         )
         assert ok_cp.status_code == 200
         assert "changed" in sent_emails[-1]["subject"].lower()
+
+
+def test_https_email_providers_brevo_and_resend(monkeypatch: pytest.MonkeyPatch) -> None:
+    captured = []
+
+    class _FakeResp:
+        status = 201
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    def fake_urlopen(req, timeout=15):
+        captured.append((req.full_url, dict(req.header_items())))
+        return _FakeResp()
+
+    monkeypatch.setattr(email_service.urllib.request, "urlopen", fake_urlopen)
+
+    brevo_cfg = _settings().model_copy(update={"BREVO_API_KEY": "xkeysib-demo"})
+    email_service.send_smtp_email(
+        brevo_cfg,
+        to_email="user@example.com",
+        subject="Brevo Test",
+        text_body="Hi",
+        html_body="<p>Hi</p>",
+    )
+    assert captured[-1][0] == "https://api.brevo.com/v3/smtp/email"
+
+    resend_cfg = _settings().model_copy(update={"RESEND_API_KEY": "re_demo"})
+    email_service.send_smtp_email(
+        resend_cfg,
+        to_email="user@example.com",
+        subject="Resend Test",
+        text_body="Hi",
+        html_body="<p>Hi</p>",
+    )
+    assert captured[-1][0] == "https://api.resend.com/emails"

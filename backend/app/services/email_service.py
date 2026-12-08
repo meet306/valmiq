@@ -2,10 +2,38 @@
 
 from email.message import EmailMessage
 import html
+import json
 import smtplib
+import urllib.error
+import urllib.request
 
 from app.core.config import Settings
 from app.models import UserRole
+
+
+def _post_json_https(
+    url: str, headers: dict[str, str], body: dict[str, object], provider: str
+) -> None:
+    """POST JSON payload to an HTTPS transactional email API (port 443)."""
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(body).encode("utf-8"),
+        headers={
+            **headers,
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            if resp.status >= 400:
+                raise RuntimeError(f"{provider} API returned HTTP {resp.status}")
+    except urllib.error.HTTPError as exc:
+        err_body = exc.read().decode("utf-8", "ignore")
+        raise RuntimeError(
+            f"{provider} API error HTTP {exc.code}: {err_body[:200]}"
+        ) from exc
 
 
 def send_smtp_email(
@@ -16,8 +44,44 @@ def send_smtp_email(
     text_body: str,
     html_body: str,
 ) -> None:
-    """Send an email using the environment-configured SMTP server."""
-    if not settings.SMTP_HOST or not settings.SMTP_FROM_EMAIL:
+    """Send email via HTTPS provider (Brevo/Resend) when configured, or SMTP fallback."""
+    if not settings.SMTP_FROM_EMAIL:
+        raise RuntimeError("SMTP_FROM_EMAIL must be configured.")
+
+    if settings.BREVO_API_KEY and settings.BREVO_API_KEY.strip():
+        _post_json_https(
+            "https://api.brevo.com/v3/smtp/email",
+            {"api-key": settings.BREVO_API_KEY.strip()},
+            {
+                "sender": {
+                    "name": settings.APP_NAME or "Velmiq",
+                    "email": settings.SMTP_FROM_EMAIL,
+                },
+                "to": [{"email": to_email}],
+                "subject": subject,
+                "htmlContent": html_body,
+                "textContent": text_body,
+            },
+            "Brevo",
+        )
+        return
+
+    if settings.RESEND_API_KEY and settings.RESEND_API_KEY.strip():
+        _post_json_https(
+            "https://api.resend.com/emails",
+            {"Authorization": f"Bearer {settings.RESEND_API_KEY.strip()}"},
+            {
+                "from": settings.SMTP_FROM_EMAIL,
+                "to": [to_email],
+                "subject": subject,
+                "html": html_body,
+                "text": text_body,
+            },
+            "Resend",
+        )
+        return
+
+    if not settings.SMTP_HOST:
         raise RuntimeError("SMTP_HOST and SMTP_FROM_EMAIL must be configured.")
 
     message = EmailMessage()

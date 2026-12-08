@@ -43,13 +43,15 @@ class Settings(BaseSettings):
     SUPERADMIN_EMAIL: str = ""
     SUPERADMIN_PASSWORD: str = ""
 
-    # SMTP Email
+    # SMTP & HTTPS Email Delivery
     SMTP_HOST: str = ""
     SMTP_PORT: int = Field(default=587, ge=1, le=65535)
     SMTP_USERNAME: Optional[str] = None
     SMTP_PASSWORD: Optional[str] = None
     SMTP_FROM_EMAIL: str = ""
     SMTP_USE_TLS: bool = True
+    BREVO_API_KEY: Optional[str] = None
+    RESEND_API_KEY: Optional[str] = None
 
     @property
     def is_production(self) -> bool:
@@ -88,9 +90,14 @@ def validate_startup_config(settings: Settings) -> None:
         errors.append("APP_SECRET_KEY must be at least 32 characters long.")
 
     if settings.is_production:
-        if not settings.SMTP_USERNAME or not settings.SMTP_PASSWORD:
+        has_https_email = bool(
+            (settings.BREVO_API_KEY and settings.BREVO_API_KEY.strip())
+            or (settings.RESEND_API_KEY and settings.RESEND_API_KEY.strip())
+        )
+        has_smtp_auth = bool(settings.SMTP_USERNAME and settings.SMTP_PASSWORD)
+        if not has_https_email and not has_smtp_auth:
             errors.append(
-                "SMTP_USERNAME and SMTP_PASSWORD are required in production."
+                "Email delivery credentials (BREVO_API_KEY, RESEND_API_KEY, or SMTP_USERNAME/SMTP_PASSWORD) are required in production."
             )
 
     if errors:
