@@ -77,34 +77,34 @@ export default function EmployeeOverviewPage() {
   const unlockedBadges = (gam.badge_catalog || []).filter((b) => b.unlocked);
 
   let nextStep = {
-    stepLabel: 'Step 1 of 3 • Baseline Diagnostic',
-    title: 'Take Your 15–20 Min Baseline AI Test',
-    desc: 'Complete 16 real-world challenges (prompt writing, hallucination hunting, log sanitization & scenarios). Velmiq measures your gaps across all 8 skills and builds your personal course plan.',
+    stepLabel: 'Step 1 of 3',
+    title: 'Take the 18-Min Baseline Diagnostic',
+    desc: '16 hands-on challenges across all 8 skills to pinpoint your personal course plan.',
     cta: 'Start Baseline Test',
     to: '/employee/learning',
   };
   if (assessDone && gapSkills.length > 0) {
     nextStep = {
-      stepLabel: `Step 2 of 3 • ${gapSkills.length} Skill Gap(s) Found`,
-      title: `Close Your Top Gap: ${gapSkills[0].label}`,
-      desc: `You scored ${gapSkills[0].score}% here. Watch the real video lesson and pass the hands-on skill test to master ${gapSkills[0].label}.`,
-      cta: 'Open My Gap Plan',
+      stepLabel: `Step 2 of 3 • ${gapSkills.length} Skill Gap(s)`,
+      title: `Focus Next: ${gapSkills[0].label}`,
+      desc: `Scored ${gapSkills[0].score}% on baseline. Watch the video lesson and pass the skill test.`,
+      cta: 'Open My Courses',
       to: '/employee/learning',
     };
   } else if (assessDone && !allMastered) {
     nextStep = {
-      stepLabel: `Step 2 of 3 • ${masteredCount} of 8 Skills Mastered`,
-      title: 'Finish Remaining Skill Courses & Tests',
-      desc: 'Watch each video lesson and pass its practical skill test (including typing exercises) to unlock all 8 competency badges.',
-      cta: 'Continue Learning Hub',
+      stepLabel: `Step 2 of 3 • ${masteredCount}/8 Mastered`,
+      title: 'Complete Remaining Skills',
+      desc: 'Finish each video lesson and skill test to complete all 8 competencies.',
+      cta: 'Continue Courses',
       to: '/employee/learning',
     };
   } else if (allMastered) {
     nextStep = {
-      stepLabel: 'Step 3 of 3 • All 8 Skills Mastered',
-      title: 'You Completed All 8 AI Skills!',
-      desc: 'Keep sharpening your edge with 2-minute challenges in Skill Arena or earn advanced certifications.',
-      cta: 'Visit Skill Arena',
+      stepLabel: 'All 8 Skills Complete',
+      title: 'AI Readiness Mastered',
+      desc: 'Practice quick challenges in Skill Arena and defend your leaderboard rank.',
+      cta: 'Open Skill Arena',
       to: '/employee/arena',
     };
   }
@@ -195,12 +195,8 @@ export default function EmployeeOverviewPage() {
               {/* Guided 3-Step Flow */}
               <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
                 <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-slate-100">
-                  <h3 className="text-base font-bold text-slate-900">
-                    Your 3-Step AI Mastery Path
-                  </h3>
-                  <span className="text-xs font-medium text-slate-500">
-                    Baseline first → Close gaps with video + test → Master all 8 skills
-                  </span>
+                  <h3 className="text-base font-bold text-slate-900">How It Works</h3>
+                  <span className="text-xs text-slate-500">Baseline → Video &amp; Test → 8/8 Badges</span>
                 </div>
 
                 <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-3">
@@ -225,10 +221,10 @@ export default function EmployeeOverviewPage() {
                       <ClipboardCheck className="h-5 w-5 text-slate-400" />
                     </div>
                     <div className="mt-3 text-sm font-bold text-slate-900">
-                      Baseline Diagnostic (15–20m)
+                      1. Baseline Diagnostic
                     </div>
-                    <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                      Mix of typing challenges, flaw detection &amp; real scenarios to locate your exact gaps.
+                    <p className="mt-1 text-xs text-slate-600">
+                      18-min typing &amp; scenario check to spot gaps.
                     </p>
                     <div className="mt-3 text-xs font-semibold text-blue-700">
                       {assessDone ? `Completed (${data.velmiq_score}%) →` : 'Start Step 1 →'}
@@ -260,10 +256,10 @@ export default function EmployeeOverviewPage() {
                       <BookOpen className="h-5 w-5 text-slate-400" />
                     </div>
                     <div className="mt-3 text-sm font-bold text-slate-900">
-                      Watch Videos &amp; Pass Skill Tests
+                      2. Video &amp; Skill Tests
                     </div>
-                    <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                      Watch the assigned YouTube briefing for each gap and pass its practical skill check.
+                    <p className="mt-1 text-xs text-slate-600">
+                      Watch lesson &amp; pass skill test for each gap.
                     </p>
                     <div className="mt-3 text-xs font-semibold text-blue-700">
                       {gapSkills.length > 0
@@ -283,10 +279,10 @@ export default function EmployeeOverviewPage() {
                       <Gamepad2 className="h-5 w-5 text-slate-400" />
                     </div>
                     <div className="mt-3 text-sm font-bold text-slate-900">
-                      Practice &amp; Collect All Badges
+                      3. Skill Arena &amp; Badges
                     </div>
-                    <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                      Master all 8 competencies to earn badges and practice real scenarios in Skill Arena.
+                    <p className="mt-1 text-xs text-slate-600">
+                      Practice drills &amp; earn all 8 competency badges.
                     </p>
                     <div className="mt-3 text-xs font-semibold text-blue-700">
                       {unlockedBadges.length}/{gam.badge_catalog?.length || 10} badges unlocked →

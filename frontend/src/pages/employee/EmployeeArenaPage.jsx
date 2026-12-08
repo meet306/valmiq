@@ -433,8 +433,8 @@ export default function EmployeeArenaPage() {
               <h2 className="text-2xl font-bold tracking-tight text-slate-900">
                 {analytics?.employee?.full_name || 'Your'} Skill Arena
               </h2>
-              <p className="max-w-2xl text-sm leading-relaxed text-slate-600">
-                Sharpen practical habits with 2-minute typing and scenario challenges to earn XP, grow your daily streak, and climb the team leaderboard.
+              <p className="text-sm text-slate-600">
+                Quick 2-minute challenges to earn XP, grow your streak, and climb the team leaderboard.
               </p>
 
               {/* Level XP Progress */}
@@ -679,51 +679,47 @@ export default function EmployeeArenaPage() {
           </div>
         )}
 
-        {/* 6 Crisp Interactive Challenges (Zero unreadable gradients!) */}
+        {/* 6 Crisp Interactive Challenges */}
         <div className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Gamepad2 className="h-5 w-5 text-blue-600" />
-              <h2 className="text-lg font-bold text-slate-900">
-                2-Minute Practice Challenges
-              </h2>
+              <h2 className="text-lg font-bold text-slate-900">Practice Challenges</h2>
             </div>
-            <span className="text-xs text-slate-500">
-              Includes typing tasks + real scenarios (+up to 25 XP each)
-            </span>
+            <span className="text-xs text-slate-500">Typing + Scenarios</span>
           </div>
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
             {ARENA_GAMES.map((game) => (
               <div
                 key={game.game_key}
-                className={`flex flex-col justify-between overflow-hidden rounded-xl border border-slate-200 ${game.borderAccent} bg-white shadow-sm transition hover:shadow-md`}
+                className="flex flex-col justify-between overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm transition hover:shadow-md"
               >
-                <div className="p-5 space-y-2.5">
+                <div className="aspect-[16/9] overflow-hidden bg-slate-50">
+                  <img
+                    src={`/media/photos/${game.competency_key}.jpg`}
+                    alt={game.game_title}
+                    className="h-full w-full object-cover"
+                  />
+                </div>
+                <div className="p-4 space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
                     <span
-                      className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${game.tagCls}`}
+                      className={`rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase ${game.tagCls}`}
                     >
                       {game.competency_label}
                     </span>
-                    <span className="text-[11px] font-medium text-slate-500">
-                      {game.questions.length} Challenges
-                    </span>
+                    <span className="text-[11px] text-slate-500">+25 XP</span>
                   </div>
                   <h3 className="text-base font-bold text-slate-900">{game.game_title}</h3>
-                  <p className="text-xs leading-relaxed text-slate-600">
-                    {game.description}
-                  </p>
+                  <p className="text-xs text-slate-600 line-clamp-1">{game.description}</p>
                 </div>
-                <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50 px-5 py-3">
-                  <span className="text-xs font-semibold text-slate-700">
-                    +25 XP • {game.badge_label}
-                  </span>
+                <div className="border-t border-slate-100 bg-slate-50 px-4 py-2.5 flex justify-end">
                   <button
                     type="button"
                     onClick={() => startGame(game)}
-                    className="rounded-lg bg-blue-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 transition"
+                    className="w-full rounded-lg bg-blue-600 py-2 text-xs font-semibold text-white hover:bg-blue-700 transition"
                   >
-                    Play Now
+                    Play ({game.questions.length} Qs)
                   </button>
                 </div>
               </div>
@@ -736,12 +732,7 @@ export default function EmployeeArenaPage() {
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4">
             <div className="flex items-center gap-2">
               <Award className="h-5 w-5 text-amber-500" />
-              <div>
-                <h2 className="text-lg font-bold text-slate-900">Your Badges</h2>
-                <p className="text-xs text-slate-500">
-                  Earn badges as you master all 8 AI courses &amp; skills and practice in the Arena.
-                </p>
-              </div>
+              <h2 className="text-lg font-bold text-slate-900">Badges</h2>
             </div>
             <span className="rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-bold text-amber-800">
               {unlockedBadges.length} / {badges.length} Unlocked
@@ -820,9 +811,6 @@ export default function EmployeeArenaPage() {
                 <h2 className="text-lg font-bold text-slate-900">
                   Team Leaderboard (Employees Only)
                 </h2>
-                <p className="text-xs text-slate-500">
-                  Ranked by XP &amp; completed courses • Organization admins are excluded
-                </p>
               </div>
             </div>
           </div>

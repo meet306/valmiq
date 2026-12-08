@@ -1841,7 +1841,7 @@ def build_curriculum_assessments() -> list[dict[str, Any]]:
             "category": "COMPREHENSIVE",
             "difficulty": "BASELINE",
             "estimated_minutes": 18,
-            "cover_image_url": "/media/photos/prompt_engineering.jpg",
+            "cover_image_url": "/media/photos/baseline_diagnostic.jpg",
             "passing_score": 75.0,
             "questions": baseline_16,
         },

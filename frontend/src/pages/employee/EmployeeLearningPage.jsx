@@ -113,7 +113,6 @@ function RubricFeedbackBlock({ feedback, sampleAnswer }) {
 
 export default function EmployeeLearningPage() {
   const [tab, setTab] = useState('courses');
-  const [showFullLibrary, setShowFullLibrary] = useState(false);
   const [analytics, setAnalytics] = useState(null);
   const [assessments, setAssessments] = useState([]);
   const [modules, setModules] = useState([]);
@@ -1265,141 +1264,113 @@ export default function EmployeeLearningPage() {
         {!activeModule && !activeAssessment && !attemptReview && (
           loading ? (
             <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">
-              Loading your personalized skill roadmap...
+              Loading your skill path...
             </div>
-          ) : !hasCompletedBaseline && baselineAssessment && !showFullLibrary ? (
-            /* STEP 1 HERO: FIRST-TIME LEARNER TAKES BASELINE DIAGNOSTIC BEFORE UNLOCKING COURSES */
-            <div className="space-y-4">
-              <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-                <div className="grid grid-cols-1 lg:grid-cols-12">
-                  <div className="lg:col-span-5 bg-slate-100">
-                    <img
-                      src={baselineAssessment.cover_image_url || '/media/photos/prompt_engineering.jpg'}
-                      alt={baselineAssessment.title}
-                      className="h-64 w-full object-cover lg:h-full"
-                    />
+          ) : !hasCompletedBaseline && baselineAssessment ? (
+            /* STEP 1 HERO: FIRST-TIME LEARNER TAKES BASELINE DIAGNOSTIC FIRST */
+            <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+              <div className="grid grid-cols-1 lg:grid-cols-12">
+                <div className="lg:col-span-5 bg-slate-50">
+                  <img
+                    src={baselineAssessment.cover_image_url || '/media/photos/baseline_diagnostic.jpg'}
+                    alt={baselineAssessment.title}
+                    className="h-64 w-full object-cover lg:h-full"
+                  />
+                </div>
+                <div className="lg:col-span-7 p-6 sm:p-8 flex flex-col justify-between space-y-6">
+                  <div className="space-y-3">
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700">
+                      <Target className="h-3.5 w-3.5" />
+                      Step 1 • Baseline Assessment
+                    </span>
+                    <h2 className="text-2xl font-bold text-slate-900">
+                      AI Readiness Diagnostic
+                    </h2>
+                    <p className="text-sm leading-relaxed text-slate-600">
+                      Measures all 8 AI skills first so Velmiq unlocks the exact video courses you need.
+                    </p>
+
+                    <div className="flex flex-wrap gap-2 pt-1 text-xs font-medium text-slate-700">
+                      <span className="rounded-lg bg-slate-100 px-3 py-1.5">
+                        {baselineAssessment.question_count} Challenges
+                      </span>
+                      <span className="rounded-lg bg-slate-100 px-3 py-1.5">
+                        ~{baselineAssessment.estimated_minutes || 18} min
+                      </span>
+                      <span className="rounded-lg bg-slate-100 px-3 py-1.5">
+                        Typing &amp; Scenarios
+                      </span>
+                    </div>
                   </div>
-                  <div className="lg:col-span-7 p-6 sm:p-8 flex flex-col justify-between space-y-5">
-                    <div className="space-y-3">
-                      <div className="inline-flex items-center gap-2 rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700">
-                        <Target className="h-3.5 w-3.5" />
-                        Step 1 of 3 • Baseline AI Gap Diagnostic
-                      </div>
-                      <h2 className="text-2xl font-bold text-slate-900">
-                        {baselineAssessment.title}
-                      </h2>
-                      <p className="text-sm leading-relaxed text-slate-600">
-                        {baselineAssessment.description}
-                      </p>
 
-                      <div className="flex flex-wrap gap-2 pt-1 text-xs">
-                        <span className="rounded-lg bg-slate-100 px-3 py-1.5 font-semibold text-slate-700">
-                          {baselineAssessment.question_count} Mixed Challenges
-                        </span>
-                        <span className="rounded-lg bg-slate-100 px-3 py-1.5 font-semibold text-slate-700">
-                          ~{baselineAssessment.estimated_minutes || 18} Minutes
-                        </span>
-                        <span className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 font-semibold text-indigo-700">
-                          Includes Prompt Writing, Log Redaction &amp; Hallucination Typing
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
-                      <button
-                        type="button"
-                        onClick={() => handleStartAssessment(baselineAssessment)}
-                        className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white hover:bg-blue-700 shadow-sm transition"
-                      >
-                        <Play className="h-4 w-4" />
-                        Start Baseline Diagnostic
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setShowFullLibrary(true)}
-                        className="text-xs font-semibold text-slate-600 hover:text-slate-900 hover:underline"
-                      >
-                        Or browse all 8 skill courses &amp; exams →
-                      </button>
-                    </div>
+                  <div className="border-t border-slate-100 pt-5">
+                    <button
+                      type="button"
+                      onClick={() => handleStartAssessment(baselineAssessment)}
+                      className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-6 py-3 text-sm font-semibold text-white hover:bg-blue-700 shadow-sm transition"
+                    >
+                      <Play className="h-4 w-4" />
+                      Start Baseline Diagnostic
+                    </button>
                   </div>
                 </div>
               </div>
             </div>
           ) : (
-            /* STEP 2/3 ROADMAP OR FULL CATALOG */
+            /* STEP 2/3 ROADMAP AFTER BASELINE */
             <>
-              {/* Clean Learner Progress Header */}
               <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-4">
                   <div>
                     <div className="text-xs font-bold uppercase tracking-wider text-blue-600">
-                      {hasCompletedBaseline ? 'Personalized Skill Plan' : 'Full Skill Library'}
+                      My Skill Plan
                     </div>
                     <h2 className="mt-0.5 text-xl font-bold text-slate-900">
                       {gapCourses.length > 0
-                        ? `Close ${gapCourses.length} Identified Skill Gap(s)`
-                        : `${masteredCount} of 8 AI Skills Mastered`}
+                        ? `${gapCourses.length} Gap Course(s) Recommended`
+                        : `${masteredCount} of 8 Skills Mastered`}
                     </h2>
-                    <p className="mt-1 text-xs text-slate-600">
-                      {gapCourses.length > 0
-                        ? 'Your diagnostic highlighted these priority courses. Watch each real video lesson and pass its practical Skill Mastery Test.'
-                        : hasCompletedBaseline
-                        ? 'Complete all remaining courses + skill tests to master all 8 competencies and unlock all Academy badges.'
-                        : 'Finish the Baseline Diagnostic first so Velmiq can tailor your exact gap roadmap.'}
+                    <p className="mt-0.5 text-xs text-slate-500">
+                      Watch each video lesson and pass its practical skill test.
                     </p>
                   </div>
 
-                  <div className="flex items-center gap-4">
-                    <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-center">
-                      <div className="text-xl font-extrabold text-slate-900">
-                        {masteredCount}/8
-                      </div>
-                      <div className="text-[11px] font-medium text-slate-500">
-                        Skills Mastered
-                      </div>
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-center">
+                    <div className="text-xl font-extrabold text-slate-900">
+                      {masteredCount}/8
+                    </div>
+                    <div className="text-[11px] font-medium text-slate-500">
+                      Mastered
                     </div>
                   </div>
                 </div>
 
                 {/* Tab Bar */}
-                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setTab('courses')}
-                      className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition ${
-                        tab === 'courses'
-                          ? 'bg-slate-900 text-white'
-                          : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                      }`}
-                    >
-                      <BookOpen className="h-4 w-4" />
-                      My Skill Courses ({completedModCount}/{modules.length})
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setTab('assessments')}
-                      className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition ${
-                        tab === 'assessments'
-                          ? 'bg-slate-900 text-white'
-                          : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                      }`}
-                    >
-                      <ClipboardCheck className="h-4 w-4" />
-                      Diagnostic &amp; Certifications ({assessments.length})
-                    </button>
-                  </div>
-
-                  {!hasCompletedBaseline && showFullLibrary && (
-                    <button
-                      type="button"
-                      onClick={() => setShowFullLibrary(false)}
-                      className="text-xs font-semibold text-blue-600 hover:underline"
-                    >
-                      ← Back to Step 1 Baseline Card
-                    </button>
-                  )}
+                <div className="flex flex-wrap gap-2 border-t border-slate-100 pt-4">
+                  <button
+                    type="button"
+                    onClick={() => setTab('courses')}
+                    className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition ${
+                      tab === 'courses'
+                        ? 'bg-slate-900 text-white'
+                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                    }`}
+                  >
+                    <BookOpen className="h-4 w-4" />
+                    Skill Courses ({completedModCount}/{modules.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTab('assessments')}
+                    className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition ${
+                      tab === 'assessments'
+                        ? 'bg-slate-900 text-white'
+                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                    }`}
+                  >
+                    <ClipboardCheck className="h-4 w-4" />
+                    Skill Exams ({assessments.length})
+                  </button>
                 </div>
               </div>
 
@@ -1419,10 +1390,10 @@ export default function EmployeeLearningPage() {
                             alt={mod.title}
                             className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
                           />
-                          <div className="absolute left-3 top-3 flex flex-wrap gap-1.5">
+                          <div className="absolute left-3 top-3">
                             {mod.isGap ? (
                               <span className="rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-[11px] font-bold text-amber-800 shadow-sm">
-                                Priority Gap • Baseline {mod.baselineScore}%
+                                Gap • {mod.baselineScore}%
                               </span>
                             ) : mod.status === 'COMPLETED' ? (
                               <span className="rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700 shadow-sm">
@@ -1441,46 +1412,31 @@ export default function EmployeeLearningPage() {
                         </div>
 
                         <div className="p-5 space-y-2">
-                          <div className="text-[11px] font-bold uppercase tracking-wider text-blue-600">
-                            {mod.competency_key.replace(/_/g, ' ')}
-                          </div>
                           <h3 className="text-base font-bold text-slate-900 leading-snug">
                             {mod.title}
                           </h3>
-                          {mod.description && (
-                            <p className="line-clamp-2 text-xs leading-relaxed text-slate-600">
-                              {mod.description}
-                            </p>
-                          )}
-
-                          <div className="flex flex-wrap items-center gap-3 pt-1 text-[11px] text-slate-500">
+                          <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500">
                             <span className="inline-flex items-center gap-1">
                               <Clock className="h-3.5 w-3.5" /> ~{mod.estimated_minutes}m
                             </span>
                             <span className="inline-flex items-center gap-1">
-                              <PlayCircle className="h-3.5 w-3.5 text-blue-600" /> YouTube Video
+                              <PlayCircle className="h-3.5 w-3.5 text-blue-600" /> Video
                             </span>
                             <span className="inline-flex items-center gap-1">
-                              <Keyboard className="h-3.5 w-3.5 text-indigo-600" /> Typing + Test
+                              <Keyboard className="h-3.5 w-3.5 text-indigo-600" /> Skill Test
                             </span>
                           </div>
                         </div>
                       </div>
 
                       <div className="border-t border-slate-100 bg-slate-50 px-5 py-3.5 space-y-2.5">
-                        <div>
-                          <div className="flex justify-between text-[11px] font-semibold text-slate-600">
-                            <span>Progress</span>
-                            <span>{Math.round(mod.progress_percent || 0)}%</span>
-                          </div>
-                          <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
-                            <div
-                              className={`h-full rounded-full ${
-                                mod.status === 'COMPLETED' ? 'bg-emerald-500' : 'bg-blue-600'
-                              }`}
-                              style={{ width: `${mod.progress_percent || 0}%` }}
-                            />
-                          </div>
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
+                          <div
+                            className={`h-full rounded-full ${
+                              mod.status === 'COMPLETED' ? 'bg-emerald-500' : 'bg-blue-600'
+                            }`}
+                            style={{ width: `${mod.progress_percent || 0}%` }}
+                          />
                         </div>
                         <button
                           type="button"
@@ -1495,93 +1451,64 @@ export default function EmployeeLearningPage() {
                         >
                           <Play className="h-3.5 w-3.5" />
                           {mod.status === 'COMPLETED'
-                            ? 'Review Course & Test'
+                            ? 'Review'
                             : mod.isGap
-                            ? 'Fix Skill Gap →'
-                            : 'Watch Video & Take Test'}
+                            ? 'Fix Gap →'
+                            : 'Start Course'}
                         </button>
                       </div>
                     </div>
                   ))}
                 </div>
               ) : (
-                <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                   {assessments.map((item) => (
                     <div
                       key={item.assignment_id}
                       className="flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
                     >
-                      <div>
-                        {item.cover_image_url && (
-                          <img
-                            src={item.cover_image_url}
-                            alt={item.title}
-                            className="h-44 w-full object-cover"
-                          />
-                        )}
-                        <div className="p-5 space-y-3">
-                          <div className="flex items-start justify-between gap-2">
-                            <div>
-                              <div className="text-[11px] font-bold uppercase tracking-wider text-blue-600">
-                                {item.category || 'ASSESSMENT'} •{' '}
-                                {item.difficulty || 'STANDARD'}
-                              </div>
-                              <h3 className="mt-1 text-lg font-bold text-slate-900">
-                                {item.title}
-                              </h3>
-                            </div>
-                            <span
-                              className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
-                                item.attempts_count > 0
-                                  ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                                  : 'border-slate-200 bg-slate-100 text-slate-600'
-                              }`}
-                            >
-                              {item.attempts_count > 0 ? 'Completed' : 'To Do'}
-                            </span>
-                          </div>
-                          {item.description && (
-                            <p className="text-xs leading-relaxed text-slate-600">
-                              {item.description}
-                            </p>
-                          )}
-
-                          <div className="flex flex-wrap gap-2 text-xs text-slate-600">
-                            <span className="rounded-lg bg-slate-100 px-2.5 py-1">
-                              {item.question_count} Mixed Challenges
-                            </span>
-                            <span className="rounded-lg bg-slate-100 px-2.5 py-1">
-                              ~{item.estimated_minutes || 15} min
-                            </span>
-                            <span className="rounded-lg bg-slate-100 px-2.5 py-1">
-                              Pass: {item.passing_score}%
-                            </span>
-                            {item.latest_score !== null && (
-                              <span className="rounded-lg bg-emerald-50 border border-emerald-200 px-2.5 py-1 font-bold text-emerald-700">
-                                Score: {item.latest_score}%
-                              </span>
-                            )}
-                          </div>
+                      <div className="p-5 space-y-3">
+                        <div className="flex items-start justify-between gap-2">
+                          <h3 className="text-base font-bold text-slate-900">
+                            {item.title}
+                          </h3>
+                          <span
+                            className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                              item.attempts_count > 0
+                                ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                                : 'border-slate-200 bg-slate-100 text-slate-600'
+                            }`}
+                          >
+                            {item.attempts_count > 0 ? `${item.latest_score}%` : 'To Do'}
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap gap-2 text-xs text-slate-600">
+                          <span className="rounded-lg bg-slate-100 px-2.5 py-1">
+                            {item.question_count} Challenges
+                          </span>
+                          <span className="rounded-lg bg-slate-100 px-2.5 py-1">
+                            ~{item.estimated_minutes || 15} min
+                          </span>
                         </div>
                       </div>
 
-                      <div className="flex flex-wrap gap-2 border-t border-slate-100 bg-slate-50 px-5 py-3.5">
+                      <div className="flex flex-wrap gap-2 border-t border-slate-100 bg-slate-50 px-5 py-3">
                         <button
                           type="button"
                           onClick={() => handleStartAssessment(item)}
-                          className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700"
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700"
                         >
                           <Play className="h-3.5 w-3.5" />
-                          {item.attempts_count > 0 ? 'Retake Assessment' : 'Start Assessment'}
+                          {item.attempts_count > 0 ? 'Retake' : 'Start Exam'}
                         </button>
                         {item.latest_attempt_id && (
                           <button
                             type="button"
                             onClick={() => handleOpenLastReview(item.latest_attempt_id)}
-                            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100"
                           >
                             <Award className="h-3.5 w-3.5 text-blue-600" />
-                            View Rubric Review
+                            Review Answers
                           </button>
                         )}
                       </div>
