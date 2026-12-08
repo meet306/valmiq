@@ -8,35 +8,22 @@ import {
   ChevronDown,
   ChevronUp,
   ClipboardCheck,
-  Compass,
   Flame,
   Gamepad2,
-  Sparkles,
+  Target,
   TrendingUp,
   Trophy,
 } from 'lucide-react';
 import AlertBanner from '../../components/AlertBanner';
 import { useAuth } from '../../context/AuthContext';
 import { extractApiError } from '../../services/api';
-import { fetchMyAnalytics, updateRecommendationStatus } from '../../services/platform';
+import { fetchMyAnalytics, fetchMyModules } from '../../services/platform';
 import EmployeeShell from './EmployeeShell';
-
-function getSkillStatusPill(comp) {
-  if (!comp.assessed) {
-    return { label: 'Not Tested Yet', cls: 'bg-slate-100 text-slate-600' };
-  }
-  if (comp.score >= 75) {
-    return { label: 'Strong', cls: 'bg-emerald-100 text-emerald-700' };
-  }
-  if (comp.score >= 70) {
-    return { label: 'On Track', cls: 'bg-blue-100 text-blue-700' };
-  }
-  return { label: 'Needs Practice', cls: 'bg-amber-100 text-amber-800' };
-}
 
 export default function EmployeeOverviewPage() {
   const { user } = useAuth();
   const [data, setData] = useState(null);
+  const [modules, setModules] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [showDetails, setShowDetails] = useState(false);
@@ -45,8 +32,12 @@ export default function EmployeeOverviewPage() {
     setLoading(true);
     setError('');
     try {
-      const result = await fetchMyAnalytics({});
+      const [result, modList] = await Promise.all([
+        fetchMyAnalytics({}),
+        fetchMyModules(),
+      ]);
       setData(result);
+      setModules(modList || []);
     } catch (err) {
       setError(extractApiError(err));
     } finally {
@@ -58,48 +49,62 @@ export default function EmployeeOverviewPage() {
     loadAnalytics();
   }, [loadAnalytics]);
 
-  const handleRecommendationAction = async (recId, nextStatus) => {
-    try {
-      await updateRecommendationStatus(recId, nextStatus);
-      await loadAnalytics();
-    } catch (err) {
-      setError(extractApiError(err));
-    }
-  };
-
   const assessDone = (data?.submitted_assessments_count || 0) > 0;
   const modDoneCount = data?.module_progress?.completed_count || 0;
-  const modAssignedCount = data?.module_progress?.assigned_count || 0;
-  const gameDone = (data?.game_summary?.total_attempts || 0) > 0;
+  const modByComp = Object.fromEntries((modules || []).map((m) => [m.competency_key, m]));
+  const competencies = data?.competencies || [];
+
+  // A skill is mastered if >=75% on assessed diagnostic OR its course + mastery test is completed.
+  const skillStates = competencies.map((c) => {
+    const mod = modByComp[c.key];
+    const courseDone = mod?.status === 'COMPLETED';
+    const scoreStrong = c.assessed && (c.score || 0) >= 75;
+    const isGap = c.assessed && (c.score || 0) < 75 && !courseDone;
+    return {
+      ...c,
+      mod,
+      courseDone,
+      mastered: scoreStrong || courseDone,
+      isGap,
+    };
+  });
+
+  const gapSkills = skillStates.filter((s) => s.isGap);
+  const masteredCount = skillStates.filter((s) => s.mastered).length;
+  const allMastered = skillStates.length === 8 && masteredCount === 8;
+
   const gam = data?.gamification || {};
   const unlockedBadges = (gam.badge_catalog || []).filter((b) => b.unlocked);
 
-  // Determine the clearest next step for a first-time or active learner.
-  let nextAction = {
-    title: 'Take your first AI Skill Assessment',
-    desc: 'Answer 16 short real-world scenarios (~15 min) to measure your baseline across all 8 AI skills.',
-    cta: 'Start Assessment',
+  let nextStep = {
+    stepLabel: 'Step 1 of 3 • Baseline Diagnostic',
+    title: 'Take Your 15–20 Min Baseline AI Test',
+    desc: 'Complete 16 real-world challenges (prompt writing, hallucination hunting, log sanitization & scenarios). Velmiq measures your gaps across all 8 skills and builds your personal course plan.',
+    cta: 'Start Baseline Test',
     to: '/employee/learning',
   };
-  if (assessDone && modDoneCount < modAssignedCount) {
-    nextAction = {
-      title: `Continue your Training Courses (${modDoneCount}/${modAssignedCount} done)`,
-      desc: 'Watch video briefings, inspect visual diagrams, and pass short module quizzes to earn XP.',
-      cta: 'Open Learning Hub',
+  if (assessDone && gapSkills.length > 0) {
+    nextStep = {
+      stepLabel: `Step 2 of 3 • ${gapSkills.length} Skill Gap(s) Found`,
+      title: `Close Your Top Gap: ${gapSkills[0].label}`,
+      desc: `You scored ${gapSkills[0].score}% here. Watch the real video lesson and pass the hands-on skill test to master ${gapSkills[0].label}.`,
+      cta: 'Open My Gap Plan',
       to: '/employee/learning',
     };
-  } else if (assessDone && !gameDone) {
-    nextAction = {
-      title: 'Try a 2-Minute Practice Drill in Skill Arena',
-      desc: 'Sharpen your instincts in interactive mini-games, boost your streak, and unlock new badges.',
-      cta: 'Enter Skill Arena',
-      to: '/employee/arena',
+  } else if (assessDone && !allMastered) {
+    nextStep = {
+      stepLabel: `Step 2 of 3 • ${masteredCount} of 8 Skills Mastered`,
+      title: 'Finish Remaining Skill Courses & Tests',
+      desc: 'Watch each video lesson and pass its practical skill test (including typing exercises) to unlock all 8 competency badges.',
+      cta: 'Continue Learning Hub',
+      to: '/employee/learning',
     };
-  } else if (assessDone) {
-    nextAction = {
-      title: 'Keep building your AI Mastery Streak',
-      desc: 'Retake assessments to track improvement or climb the employee leaderboard in Skill Arena.',
-      cta: 'Play Skill Arena',
+  } else if (allMastered) {
+    nextStep = {
+      stepLabel: 'Step 3 of 3 • All 8 Skills Mastered',
+      title: 'You Completed All 8 AI Skills!',
+      desc: 'Keep sharpening your edge with 2-minute challenges in Skill Arena or earn advanced certifications.',
+      cta: 'Visit Skill Arena',
       to: '/employee/arena',
     };
   }
@@ -110,239 +115,253 @@ export default function EmployeeOverviewPage() {
         <AlertBanner type="error" message={error} onClose={() => setError('')} />
 
         {loading ? (
-          <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">
-            Loading your learning space...
+          <div className="rounded-xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">
+            Loading your learning workspace...
           </div>
         ) : (
           data && (
             <>
-              {/* Hero Welcome + Score Ring + Next Action */}
-              <div className="overflow-hidden rounded-2xl bg-gradient-to-br from-slate-900 via-blue-950 to-indigo-900 p-6 sm:p-8 text-white shadow-lg">
+              {/* Clean Crisp Next-Step Workspace Card */}
+              <div className="rounded-2xl border border-slate-200 border-l-4 border-l-blue-600 bg-white p-6 shadow-sm">
                 <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-center">
-                  <div className="lg:col-span-8 space-y-4">
-                    <div className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-xs font-medium text-blue-200">
-                      <Sparkles className="h-3.5 w-3.5 text-amber-300" />
-                      {user?.organization?.name || 'Velmiq'} Learning Workspace
+                  <div className="lg:col-span-8 space-y-3">
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      <span className="rounded-full bg-blue-50 px-3 py-1 font-semibold text-blue-700 border border-blue-200">
+                        {nextStep.stepLabel}
+                      </span>
+                      <span className="text-slate-500">
+                        {user?.organization?.name || 'Velmiq'}
+                      </span>
                     </div>
+
                     <div>
-                      <h2 className="text-2xl sm:text-3xl font-bold tracking-tight">
-                        Hi {user?.full_name?.split(' ')[0] || 'there'}, here&apos;s what to do next
+                      <h2 className="text-2xl font-bold tracking-tight text-slate-900">
+                        Hi {user?.full_name?.split(' ')[0] || 'there'} — {nextStep.title}
                       </h2>
-                      <p className="mt-1.5 max-w-2xl text-sm text-blue-100/90">
-                        {nextAction.desc}
+                      <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-slate-600">
+                        {nextStep.desc}
                       </p>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-3 pt-1">
                       <Link
-                        to={nextAction.to}
-                        className="inline-flex items-center gap-2 rounded-xl bg-blue-500 px-5 py-2.5 text-sm font-semibold text-white shadow hover:bg-blue-400 transition"
+                        to={nextStep.to}
+                        className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 transition shadow-sm"
                       >
-                        {nextAction.cta}
+                        {nextStep.cta}
                         <ArrowRight className="h-4 w-4" />
                       </Link>
                       <Link
                         to="/employee/arena"
-                        className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-sm font-medium text-white hover:bg-white/20 transition"
+                        className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition"
                       >
-                        <Trophy className="h-4 w-4 text-amber-300" />
+                        <Trophy className="h-4 w-4 text-amber-500" />
                         Skill Arena ({gam.xp_total || 0} XP)
                       </Link>
                     </div>
                   </div>
 
-                  {/* Clean Right Summary Pill Cards */}
+                  {/* Clean Stat Cards */}
                   <div className="lg:col-span-4 grid grid-cols-2 gap-3">
-                    <div className="rounded-2xl border border-white/15 bg-white/10 p-4 backdrop-blur-sm">
-                      <div className="text-xs font-medium text-blue-200">Velmiq Score</div>
-                      <div className="mt-1 text-3xl font-extrabold">
-                        {data.velmiq_score !== null ? `${data.velmiq_score}%` : 'New'}
+                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                      <div className="text-xs font-medium text-slate-500">Velmiq Score</div>
+                      <div className="mt-1 text-3xl font-extrabold text-slate-900">
+                        {data.velmiq_score !== null ? `${data.velmiq_score}%` : '—'}
                       </div>
-                      <div className="mt-1 text-[11px] text-blue-100/80">
-                        {data.velmiq_score !== null
-                          ? `${data.assessed_competencies_count} of 8 skills tested`
-                          : 'Take 1st exam to score'}
+                      <div className="mt-1 text-[11px] text-slate-500">
+                        {data.assessment_status === 'ASSESSED'
+                          ? `${data.submitted_assessments_count} exam(s) completed`
+                          : 'Take Baseline to score'}
                       </div>
                     </div>
 
-                    <div className="rounded-2xl border border-white/15 bg-white/10 p-4 backdrop-blur-sm">
-                      <div className="flex items-center justify-between text-xs font-medium text-blue-200">
-                        <span>Level {gam.level || 1}</span>
-                        <Flame className="h-4 w-4 text-amber-400" />
+                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                      <div className="flex items-center justify-between text-xs font-medium text-slate-500">
+                        <span>Skills Mastered</span>
+                        <Target className="h-4 w-4 text-emerald-600" />
                       </div>
-                      <div className="mt-1 text-2xl font-extrabold">
-                        {gam.xp_total || 0} <span className="text-sm font-semibold">XP</span>
+                      <div className="mt-1 text-3xl font-extrabold text-slate-900">
+                        {masteredCount}/8
                       </div>
-                      <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-white/20">
-                        <div
-                          className="h-full rounded-full bg-emerald-400"
-                          style={{ width: `${gam.level_progress_percent || 0}%` }}
-                        />
-                      </div>
-                      <div className="mt-1 text-[11px] text-blue-100/80">
-                        {gam.current_streak_days || 0}-day streak
+                      <div className="mt-1 flex items-center gap-1 text-[11px] text-slate-500">
+                        <Flame className="h-3.5 w-3.5 text-amber-500" />
+                        {gam.current_streak_days || 0}d streak • {unlockedBadges.length} badges
                       </div>
                     </div>
                   </div>
                 </div>
               </div>
 
-              {/* Guided 3-Step Roadmap — Crystal Clear for First-Time Visitors */}
-              <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-sm">
-                <div className="flex flex-wrap items-center justify-between gap-2 pb-4">
-                  <div className="flex items-center gap-2">
-                    <Compass className="h-5 w-5 text-blue-600" />
-                    <h3 className="text-base font-bold text-slate-900">
-                      How Velmiq Works (Your 3-Step Path)
-                    </h3>
-                  </div>
-                  <span className="text-xs text-slate-500">
-                    Follow each step in order
+              {/* Guided 3-Step Flow */}
+              <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-slate-100">
+                  <h3 className="text-base font-bold text-slate-900">
+                    Your 3-Step AI Mastery Path
+                  </h3>
+                  <span className="text-xs font-medium text-slate-500">
+                    Baseline first → Close gaps with video + test → Master all 8 skills
                   </span>
                 </div>
 
-                <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-3">
                   <Link
                     to="/employee/learning"
-                    className={`group rounded-xl border p-4 transition ${
+                    className={`rounded-xl border p-4 transition hover:shadow-sm ${
                       assessDone
                         ? 'border-emerald-200 bg-emerald-50/40'
-                        : 'border-blue-200 bg-blue-50/40 hover:border-blue-400'
+                        : 'border-blue-300 bg-blue-50/40'
                     }`}
                   >
                     <div className="flex items-center justify-between">
-                      <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-blue-600 text-xs font-bold text-white">
-                        1
+                      <span
+                        className={`inline-flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold ${
+                          assessDone
+                            ? 'bg-emerald-600 text-white'
+                            : 'bg-blue-600 text-white'
+                        }`}
+                      >
+                        {assessDone ? <CheckCircle2 className="h-4 w-4" /> : '1'}
                       </span>
-                      {assessDone ? (
-                        <CheckCircle2 className="h-5 w-5 text-emerald-600" />
-                      ) : (
-                        <ClipboardCheck className="h-5 w-5 text-blue-600" />
-                      )}
+                      <ClipboardCheck className="h-5 w-5 text-slate-400" />
                     </div>
-                    <div className="mt-3 font-bold text-slate-900">
-                      Check Your AI Score
+                    <div className="mt-3 text-sm font-bold text-slate-900">
+                      Baseline Diagnostic (15–20m)
                     </div>
                     <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                      Open <strong>Learning Hub → Assessments</strong> to measure your strengths and skill gaps across 8 AI areas.
+                      Mix of typing challenges, flaw detection &amp; real scenarios to locate your exact gaps.
                     </p>
-                    <div className="mt-3 text-xs font-semibold text-blue-700 group-hover:underline">
-                      {assessDone
-                        ? `${data.submitted_assessments_count} completed • View or Retake →`
-                        : 'Start first assessment →'}
+                    <div className="mt-3 text-xs font-semibold text-blue-700">
+                      {assessDone ? `Completed (${data.velmiq_score}%) →` : 'Start Step 1 →'}
                     </div>
                   </Link>
 
                   <Link
                     to="/employee/learning"
-                    className={`group rounded-xl border p-4 transition ${
-                      modDoneCount > 0
+                    className={`rounded-xl border p-4 transition hover:shadow-sm ${
+                      allMastered
                         ? 'border-emerald-200 bg-emerald-50/40'
-                        : 'border-slate-200 bg-slate-50/50 hover:border-blue-300'
+                        : assessDone
+                        ? 'border-blue-300 bg-blue-50/40'
+                        : 'border-slate-200 bg-slate-50/50'
                     }`}
                   >
                     <div className="flex items-center justify-between">
-                      <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-indigo-600 text-xs font-bold text-white">
-                        2
+                      <span
+                        className={`inline-flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold ${
+                          allMastered
+                            ? 'bg-emerald-600 text-white'
+                            : assessDone
+                            ? 'bg-blue-600 text-white'
+                            : 'bg-slate-200 text-slate-600'
+                        }`}
+                      >
+                        {allMastered ? <CheckCircle2 className="h-4 w-4" /> : '2'}
                       </span>
-                      {modDoneCount > 0 ? (
-                        <CheckCircle2 className="h-5 w-5 text-emerald-600" />
-                      ) : (
-                        <BookOpen className="h-5 w-5 text-indigo-600" />
-                      )}
+                      <BookOpen className="h-5 w-5 text-slate-400" />
                     </div>
-                    <div className="mt-3 font-bold text-slate-900">
-                      Learn with Videos &amp; Quizzes
+                    <div className="mt-3 text-sm font-bold text-slate-900">
+                      Watch Videos &amp; Pass Skill Tests
                     </div>
                     <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                      Watch short video briefings, explore architecture diagrams, and pass the 4-question mastery quiz.
+                      Watch the assigned YouTube briefing for each gap and pass its practical skill check.
                     </p>
-                    <div className="mt-3 text-xs font-semibold text-indigo-700 group-hover:underline">
-                      {modDoneCount} of {modAssignedCount} courses completed →
+                    <div className="mt-3 text-xs font-semibold text-blue-700">
+                      {gapSkills.length > 0
+                        ? `${gapSkills.length} gap course(s) prioritized →`
+                        : `${modDoneCount}/8 courses done →`}
                     </div>
                   </Link>
 
                   <Link
                     to="/employee/arena"
-                    className={`group rounded-xl border p-4 transition ${
-                      gameDone
-                        ? 'border-emerald-200 bg-emerald-50/40'
-                        : 'border-slate-200 bg-slate-50/50 hover:border-indigo-300'
-                    }`}
+                    className="rounded-xl border border-slate-200 bg-white p-4 transition hover:border-blue-200 hover:shadow-sm"
                   >
                     <div className="flex items-center justify-between">
-                      <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-amber-500 text-xs font-bold text-white">
+                      <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-amber-100 text-xs font-bold text-amber-800">
                         3
                       </span>
-                      {gameDone ? (
-                        <CheckCircle2 className="h-5 w-5 text-emerald-600" />
-                      ) : (
-                        <Gamepad2 className="h-5 w-5 text-amber-600" />
-                      )}
+                      <Gamepad2 className="h-5 w-5 text-slate-400" />
                     </div>
-                    <div className="mt-3 font-bold text-slate-900">
-                      Practice in Skill Arena
+                    <div className="mt-3 text-sm font-bold text-slate-900">
+                      Practice &amp; Collect All Badges
                     </div>
                     <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                      Play quick scenario drills, unlock achievement badges, and climb your team&apos;s XP leaderboard.
+                      Master all 8 competencies to earn badges and practice real scenarios in Skill Arena.
                     </p>
-                    <div className="mt-3 text-xs font-semibold text-amber-700 group-hover:underline">
-                      {unlockedBadges.length} badges unlocked • Play drills →
+                    <div className="mt-3 text-xs font-semibold text-blue-700">
+                      {unlockedBadges.length}/{gam.badge_catalog?.length || 10} badges unlocked →
                     </div>
                   </Link>
                 </div>
               </div>
 
-              {/* Clean 8 AI Skills Overview + Suggested Next Courses */}
+              {/* 8 Competency Mastery Grid */}
               <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-                <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-sm lg:col-span-8">
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                <div className="lg:col-span-8 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-slate-100">
                     <div>
                       <h3 className="text-base font-bold text-slate-900">
-                        Your 8 AI Skills
+                        All 8 AI Competencies ({masteredCount}/8 Mastered)
                       </h3>
                       <p className="text-xs text-slate-500">
-                        Updated automatically whenever you submit an assessment
+                        Score 75%+ on assessment or complete a skill&apos;s video + mastery test to turn it green.
                       </p>
                     </div>
                     <Link
                       to="/employee/learning"
-                      className="text-xs font-semibold text-blue-600 hover:text-blue-700"
+                      className="text-xs font-semibold text-blue-600 hover:underline"
                     >
-                      Improve skills →
+                      Go to Learning Hub →
                     </Link>
                   </div>
 
-                  <div className="mt-4 grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-                    {data.competencies.map((comp) => {
-                      const pill = getSkillStatusPill(comp);
+                  <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    {skillStates.map((comp) => {
+                      const pill = comp.mastered
+                        ? { label: 'Mastered', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' }
+                        : comp.isGap
+                        ? { label: `Gap (${comp.score}%)`, cls: 'bg-amber-50 text-amber-800 border-amber-200' }
+                        : { label: 'Not Tested Yet', cls: 'bg-slate-100 text-slate-600 border-slate-200' };
+
+                      const barPct = comp.courseDone && (!comp.assessed || (comp.score || 0) < 75)
+                        ? 80
+                        : comp.assessed
+                        ? comp.score
+                        : 0;
+
                       return (
                         <div
                           key={comp.key}
-                          className="rounded-xl border border-slate-200/80 bg-slate-50/50 p-3.5"
+                          className="rounded-xl border border-slate-200 p-4 space-y-2.5"
                         >
-                          <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-start justify-between gap-2">
                             <span className="text-sm font-semibold text-slate-900">
                               {comp.label}
                             </span>
                             <span
-                              className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${pill.cls}`}
+                              className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${pill.cls}`}
                             >
-                              {comp.assessed ? `${comp.score}%` : pill.label}
+                              {pill.label}
                             </span>
                           </div>
-                          <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-200/80">
+                          <div className="flex items-center justify-between text-xs text-slate-500">
+                            <span>
+                              Baseline: {comp.assessed ? `${comp.score}%` : 'Pending'}
+                            </span>
+                            <span className="font-medium text-slate-700">
+                              {comp.courseDone ? 'Course + Test Passed' : comp.mod?.status === 'IN_PROGRESS' ? 'In Progress' : ''}
+                            </span>
+                          </div>
+                          <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
                             <div
                               className={`h-full rounded-full transition-all ${
-                                !comp.assessed
-                                  ? 'bg-slate-300'
-                                  : comp.score >= 75
+                                comp.mastered
                                   ? 'bg-emerald-500'
-                                  : comp.score >= 70
-                                  ? 'bg-blue-600'
-                                  : 'bg-amber-500'
+                                  : comp.isGap
+                                  ? 'bg-amber-500'
+                                  : 'bg-slate-300'
                               }`}
-                              style={{ width: `${comp.assessed ? comp.score : 0}%` }}
+                              style={{ width: `${barPct}%` }}
                             />
                           </div>
                         </div>
@@ -351,48 +370,39 @@ export default function EmployeeOverviewPage() {
                   </div>
                 </div>
 
-                {/* Right Column: Recommendations + Badges */}
-                <div className="space-y-6 lg:col-span-4">
+                {/* Right Column: Priority Focus + Recent Badges */}
+                <div className="lg:col-span-4 space-y-6">
                   <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-                    <h3 className="text-base font-bold text-slate-900">
-                      Focus Recommendations
-                    </h3>
-                    {data.recommendations.length === 0 ? (
-                      <p className="mt-2 text-xs leading-relaxed text-slate-500">
-                        {assessDone
-                          ? 'Great job! All your tested skills meet the 70% target.'
-                          : 'Complete your first assessment to get personalized course recommendations.'}
+                    <div className="flex items-center gap-2 pb-3 border-b border-slate-100">
+                      <TrendingUp className="h-4 w-4 text-blue-600" />
+                      <h3 className="text-sm font-bold text-slate-900">Priority Gaps</h3>
+                    </div>
+                    {!assessDone ? (
+                      <p className="mt-3 text-xs leading-relaxed text-slate-600">
+                        Complete the 15-minute Baseline Test first—Velmiq will automatically pinpoint which courses you need.
                       </p>
+                    ) : gapSkills.length === 0 ? (
+                      <div className="mt-3 flex items-center gap-2 rounded-lg bg-emerald-50 border border-emerald-200 p-3 text-xs font-medium text-emerald-800">
+                        <CheckCircle2 className="h-4 w-4 shrink-0" />
+                        No open gaps! Every skill is on track or mastered.
+                      </div>
                     ) : (
                       <div className="mt-3 space-y-2.5">
-                        {data.recommendations.slice(0, 3).map((rec) => (
+                        {gapSkills.slice(0, 4).map((g) => (
                           <div
-                            key={rec.id}
-                            className="rounded-xl border border-amber-200 bg-amber-50/50 p-3 text-xs"
+                            key={g.key}
+                            className="rounded-lg border border-amber-200 bg-amber-50/60 p-3"
                           >
-                            <div className="font-bold text-slate-900">
-                              {rec.competency_label}
+                            <div className="flex items-center justify-between text-xs font-bold text-slate-900">
+                              <span>{g.label}</span>
+                              <span className="text-amber-700">{g.score}%</span>
                             </div>
-                            <p className="mt-0.5 text-slate-600">{rec.reason}</p>
-                            <div className="mt-2 flex flex-wrap gap-2">
-                              <Link
-                                to="/employee/learning"
-                                className="rounded-md bg-slate-900 px-2.5 py-1 font-semibold text-white hover:bg-blue-600"
-                              >
-                                Open Course
-                              </Link>
-                              {rec.status === 'OPEN' && (
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    handleRecommendationAction(rec.id, 'DISMISSED')
-                                  }
-                                  className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-slate-600 hover:bg-slate-50"
-                                >
-                                  Dismiss
-                                </button>
-                              )}
-                            </div>
+                            <Link
+                              to="/employee/learning"
+                              className="mt-1.5 inline-block text-xs font-semibold text-blue-600 hover:underline"
+                            >
+                              Watch Video &amp; Take Test →
+                            </Link>
                           </div>
                         ))}
                       </div>
@@ -400,36 +410,32 @@ export default function EmployeeOverviewPage() {
                   </div>
 
                   <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between pb-3 border-b border-slate-100">
                       <div className="flex items-center gap-2">
                         <Award className="h-4 w-4 text-amber-500" />
-                        <h3 className="text-base font-bold text-slate-900">
-                          Recent Badges
-                        </h3>
+                        <h3 className="text-sm font-bold text-slate-900">Your Badges</h3>
                       </div>
                       <Link
                         to="/employee/arena"
-                        className="text-xs font-semibold text-blue-600 hover:text-blue-700"
+                        className="text-xs font-semibold text-blue-600 hover:underline"
                       >
-                        See all {gam.badge_catalog?.length || 10} →
+                        View all →
                       </Link>
                     </div>
                     {unlockedBadges.length === 0 ? (
-                      <p className="mt-2 text-xs text-slate-500">
-                        Finish a lesson, quiz, or Skill Arena drill to unlock your first badge!
+                      <p className="mt-3 text-xs text-slate-500">
+                        Take the Baseline Diagnostic or pass a course quiz to unlock your first badge.
                       </p>
                     ) : (
-                      <div className="mt-3 space-y-2">
-                        {unlockedBadges.slice(0, 3).map((b) => (
-                          <div
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        {unlockedBadges.slice(0, 6).map((b) => (
+                          <span
                             key={b.badge_key}
-                            className="rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs"
+                            className="inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-900"
                           >
-                            <div className="font-bold text-slate-900">
-                              {b.badge_name}
-                            </div>
-                            <div className="text-slate-600">{b.description}</div>
-                          </div>
+                            <CheckCircle2 className="h-3.5 w-3.5 text-amber-600" />
+                            {b.badge_name}
+                          </span>
                         ))}
                       </div>
                     )}
@@ -437,18 +443,20 @@ export default function EmployeeOverviewPage() {
                 </div>
               </div>
 
-              {/* Optional Collapsible Detailed History (Clean by Default!) */}
+              {/* Collapsible Activity & Attempt Details */}
               <div className="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
                 <button
                   type="button"
-                  onClick={() => setShowDetails((v) => !v)}
+                  onClick={() => setShowDetails((prev) => !prev)}
                   className="flex w-full items-center justify-between px-6 py-4 text-left hover:bg-slate-50 transition"
                 >
-                  <div className="flex items-center gap-2">
-                    <TrendingUp className="h-4 w-4 text-slate-500" />
-                    <span className="text-sm font-semibold text-slate-900">
-                      Assessment History, Score Formula &amp; Activity Log
-                    </span>
+                  <div>
+                    <div className="text-sm font-bold text-slate-900">
+                      Assessment History &amp; Activity Log
+                    </div>
+                    <div className="text-xs text-slate-500">
+                      View submitted exam scores and recent learning events
+                    </div>
                   </div>
                   {showDetails ? (
                     <ChevronUp className="h-4 w-4 text-slate-500" />
@@ -458,80 +466,57 @@ export default function EmployeeOverviewPage() {
                 </button>
 
                 {showDetails && (
-                  <div className="border-t border-slate-200 p-6 space-y-6">
-                    <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-                      <div>
-                        <h4 className="text-sm font-bold text-slate-900 mb-3">
-                          Past Assessments
-                        </h4>
-                        {data.assessment_history.length === 0 ? (
-                          <p className="text-xs text-slate-500">
-                            No assessments submitted yet.
-                          </p>
-                        ) : (
-                          <div className="divide-y divide-slate-200 rounded-xl border border-slate-200 text-xs">
-                            {data.assessment_history.map((item) => (
-                              <div
-                                key={item.attempt_id}
-                                className="flex items-center justify-between px-4 py-2.5"
-                              >
-                                <div>
-                                  <div className="font-semibold text-slate-900">
-                                    {item.assessment_title} (#{item.attempt_number})
-                                  </div>
-                                  <div className="text-slate-500">
-                                    {new Date(item.submitted_at).toLocaleString()}
-                                  </div>
+                  <div className="border-t border-slate-200 p-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
+                    <div>
+                      <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">
+                        Assessment Attempts
+                      </h4>
+                      {(data.assessment_attempts || []).length === 0 ? (
+                        <p className="text-xs text-slate-500">No assessments submitted yet.</p>
+                      ) : (
+                        <div className="space-y-2">
+                          {data.assessment_attempts.map((a) => (
+                            <div
+                              key={a.id}
+                              className="flex items-center justify-between rounded-lg border border-slate-200 px-3.5 py-2.5 text-xs"
+                            >
+                              <div>
+                                <div className="font-semibold text-slate-900">
+                                  {a.assessment_title}
                                 </div>
-                                <span className="font-bold text-blue-700">
-                                  {item.total_score}%
-                                </span>
+                                <div className="text-slate-500">Attempt #{a.attempt_number}</div>
                               </div>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-
-                      <div>
-                        <h4 className="text-sm font-bold text-slate-900 mb-3">
-                          Recent Learning Activity
-                        </h4>
-                        {data.recent_activities.length === 0 ? (
-                          <p className="text-xs text-slate-500">
-                            No activities recorded yet.
-                          </p>
-                        ) : (
-                          <div className="max-h-56 divide-y divide-slate-200 overflow-y-auto rounded-xl border border-slate-200 text-xs">
-                            {data.recent_activities.slice(0, 10).map((act) => (
-                              <div key={act.id} className="px-4 py-2.5">
-                                <div className="font-medium text-slate-800">
-                                  {act.title}
-                                </div>
-                                <div className="text-[11px] text-slate-400">
-                                  {new Date(act.occurred_at).toLocaleString()}
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </div>
+                              <span className="rounded-md bg-blue-50 px-2.5 py-1 font-bold text-blue-700">
+                                {a.total_score}%
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
 
-                    {data.metric_definitions && (
-                      <div className="rounded-xl border border-blue-100 bg-blue-50/60 p-4 text-xs text-slate-700 space-y-1">
-                        <div className="font-bold text-slate-900">
-                          How Your Score Is Calculated
+                    <div>
+                      <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">
+                        Recent Activity
+                      </h4>
+                      {(data.activities || []).length === 0 ? (
+                        <p className="text-xs text-slate-500">No recorded activities yet.</p>
+                      ) : (
+                        <div className="space-y-2 max-h-60 overflow-y-auto">
+                          {data.activities.slice(0, 10).map((act) => (
+                            <div
+                              key={act.id}
+                              className="flex items-center justify-between border-b border-slate-100 pb-2 text-xs"
+                            >
+                              <span className="text-slate-800">{act.title}</span>
+                              <span className="shrink-0 text-slate-400">
+                                {new Date(act.occurred_at).toLocaleDateString()}
+                              </span>
+                            </div>
+                          ))}
                         </div>
-                        {Object.entries(data.metric_definitions).map(([k, desc]) => (
-                          <div key={k}>
-                            <span className="font-semibold capitalize text-slate-900">
-                              {k.replace(/_/g, ' ')}:
-                            </span>{' '}
-                            {desc}
-                          </div>
-                        ))}
-                      </div>
-                    )}
+                      )}
+                    </div>
                   </div>
                 )}
               </div>

@@ -3,13 +3,14 @@
 from typing import Any
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.security import hash_password
 from app.core.tenant import enable_rls_auth_bypass
 from app.models import (
     Assessment,
+    AssessmentAttempt,
     AssessmentQuestion,
     AuditLog,
     Department,
@@ -79,11 +80,21 @@ def seed_organization_curriculum(
             created_modules.append(mod)
             modules_added += 1
         else:
-            # Backfill rich lessons/quiz if an earlier lightweight module shares the title.
-            if not existing.lessons_json or not existing.quiz_json:
+            # Upgrade older SVG/non-YouTube courses to real YouTube videos + photos + typing quizzes.
+            needs_upgrade = (
+                existing.thumbnail_url != spec["thumbnail_url"]
+                or existing.video_url != spec.get("video_url")
+                or not existing.lessons_json
+                or not existing.quiz_json
+                or not any(q.get("type") == "typing" for q in (existing.quiz_json or []))
+            )
+            if needs_upgrade:
                 existing.level = spec["level"]
+                existing.description = spec["description"]
                 existing.thumbnail_url = spec["thumbnail_url"]
+                existing.video_url = spec.get("video_url")
                 existing.video_duration_seconds = spec["video_duration_seconds"]
+                existing.estimated_minutes = spec["estimated_minutes"]
                 existing.lessons_json = spec["lessons"]
                 existing.quiz_json = spec["quiz_questions"]
                 db.commit()
@@ -118,6 +129,62 @@ def seed_organization_curriculum(
             created_assessments.append(assess)
             assessments_added += 1
         else:
+            attempts_cnt = int(
+                db.scalar(
+                    select(func.count(AssessmentAttempt.id)).where(
+                        AssessmentAttempt.assessment_id == existing_a.id
+                    )
+                )
+                or 0
+            )
+            has_typing = bool(
+                db.scalar(
+                    select(AssessmentQuestion.id)
+                    .where(
+                        AssessmentQuestion.assessment_id == existing_a.id,
+                        AssessmentQuestion.question_type == "typing",
+                    )
+                    .limit(1)
+                )
+            )
+            if existing_a.cover_image_url != spec["cover_image_url"]:
+                existing_a.cover_image_url = spec["cover_image_url"]
+                existing_a.description = spec["description"]
+                db.commit()
+
+            # If unattempted, safely upgrade questions to our interactive typing/multi-select set.
+            if attempts_cnt == 0 and not has_typing:
+                for old_q in list(
+                    db.scalars(
+                        select(AssessmentQuestion).where(
+                            AssessmentQuestion.assessment_id == existing_a.id
+                        )
+                    ).all()
+                ):
+                    db.delete(old_q)
+                db.flush()
+                existing_a.difficulty = spec["difficulty"]
+                existing_a.estimated_minutes = spec["estimated_minutes"]
+                existing_a.passing_score = spec["passing_score"]
+                for idx, q in enumerate(spec["questions"]):
+                    raw_opts = [opt.strip() for opt in (q.get("options") or []) if opt and opt.strip()]
+                    db.add(
+                        AssessmentQuestion(
+                            organization_id=org_id,
+                            assessment_id=existing_a.id,
+                            competency_key=q["competency_key"],
+                            question_type=str(q.get("question_type") or "mcq").lower(),
+                            prompt_text=q["prompt_text"].strip(),
+                            options_json=raw_opts,
+                            correct_option_index=int(q.get("correct_option_index", 0)),
+                            metadata_json=q.get("metadata"),
+                            explanation=q.get("explanation"),
+                            image_url=q.get("image_url"),
+                            max_score=float(q.get("max_score", 10.0)),
+                            order_index=idx,
+                        )
+                    )
+                db.commit()
             created_assessments.append(existing_a)
 
     assignments_created = 0
@@ -445,12 +512,35 @@ def _seed_employee_journeys(
         answers = []
         for idx, q in enumerate(questions):
             wrong = miss_every_nth is not None and (idx % miss_every_nth == 0)
-            chosen = (
-                (q.correct_option_index + 1) % len(q.options_json)
-                if wrong
-                else q.correct_option_index
-            )
-            answers.append({"question_id": q.id, "selected_option_index": chosen})
+            q_kind = (q.question_type or "mcq").lower()
+            meta = q.metadata_json or {}
+            if q_kind == "typing":
+                answers.append(
+                    {
+                        "question_id": q.id,
+                        "text_answer": (
+                            "Need to review this topic further."
+                            if wrong
+                            else meta.get("sample_answer", "Verified structured answer.")
+                        ),
+                    }
+                )
+            elif q_kind == "multi_select":
+                expected = list(meta.get("correct_indices") or [q.correct_option_index])
+                answers.append(
+                    {
+                        "question_id": q.id,
+                        "selected_indices": [0] if wrong else expected,
+                    }
+                )
+            else:
+                opts = q.options_json or ["A", "B"]
+                chosen = (
+                    (q.correct_option_index + 1) % len(opts)
+                    if wrong
+                    else q.correct_option_index
+                )
+                answers.append({"question_id": q.id, "selected_option_index": chosen})
         submit_assessment_attempt(db, user, attempt.id, answers)
 
     if diag is not None:

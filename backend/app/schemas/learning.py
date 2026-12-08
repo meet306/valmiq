@@ -1,18 +1,21 @@
 """Pydantic schemas for assessments, training modules, games, and recommendations."""
 
 from datetime import datetime
+from typing import Any
 import uuid
 
 from pydantic import BaseModel, Field
 
 
 class AssessmentQuestionCreate(BaseModel):
-    """Single competency-mapped assessment question."""
+    """Single competency-mapped assessment question (mcq, typing, or multi_select)."""
 
     competency_key: str = Field(..., min_length=2, max_length=64)
-    prompt_text: str = Field(..., min_length=5, max_length=2000)
-    options: list[str] = Field(..., min_length=2, max_length=6)
-    correct_option_index: int = Field(..., ge=0)
+    question_type: str = Field(default="mcq", max_length=32)
+    prompt_text: str = Field(..., min_length=5, max_length=3000)
+    options: list[str] = Field(default_factory=list, max_length=8)
+    correct_option_index: int = Field(default=0, ge=0)
+    metadata: dict[str, Any] | None = None
     explanation: str | None = Field(default=None, max_length=2000)
     image_url: str | None = Field(default=None, max_length=512)
     max_score: float = Field(default=10.0, gt=0, le=100)
@@ -42,7 +45,9 @@ class AnswerSubmissionItem(BaseModel):
     """Single submitted answer inside an assessment attempt."""
 
     question_id: uuid.UUID
-    selected_option_index: int = Field(..., ge=0)
+    selected_option_index: int | None = Field(default=None, ge=0)
+    selected_indices: list[int] | None = None
+    text_answer: str | None = Field(default=None, max_length=4000)
 
 
 class SubmitAssessmentRequest(BaseModel):
@@ -71,7 +76,9 @@ class ModuleQuizAnswerItem(BaseModel):
     """Single answer submitted for an in-module knowledge-check quiz."""
 
     question_id: str
-    selected_index: int = Field(..., ge=0)
+    selected_index: int | None = Field(default=None, ge=0)
+    selected_indices: list[int] | None = None
+    text_answer: str | None = Field(default=None, max_length=4000)
 
 
 class ModuleQuizSubmitRequest(BaseModel):

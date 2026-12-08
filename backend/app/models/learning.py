@@ -97,9 +97,13 @@ class AssessmentQuestion(Base):
         index=True,
     )
     competency_key: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    question_type: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="mcq"
+    )
     prompt_text: Mapped[str] = mapped_column(Text, nullable=False)
-    options_json: Mapped[list[str]] = mapped_column(JSON, nullable=False)
-    correct_option_index: Mapped[int] = mapped_column(Integer, nullable=False)
+    options_json: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    correct_option_index: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    metadata_json: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     explanation: Mapped[str | None] = mapped_column(Text, nullable=True)
     image_url: Mapped[str | None] = mapped_column(String(512), nullable=True)
     max_score: Mapped[float] = mapped_column(Float, nullable=False, default=10.0)
@@ -253,7 +257,10 @@ class AssessmentResponse(Base):
         index=True,
     )
     competency_key: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
-    selected_option_index: Mapped[int] = mapped_column(Integer, nullable=False)
+    selected_option_index: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    selected_indices_json: Mapped[list[int] | None] = mapped_column(JSON, nullable=True)
+    response_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    feedback_json: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     is_correct: Mapped[bool] = mapped_column(Boolean, nullable=False)
     score_awarded: Mapped[float] = mapped_column(Float, nullable=False)
     max_score: Mapped[float] = mapped_column(Float, nullable=False)

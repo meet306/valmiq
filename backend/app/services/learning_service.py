@@ -416,14 +416,16 @@ def create_assessment(
 
     for idx, q in enumerate(questions):
         comp_key = validate_competency_key(q["competency_key"])
-        options = [opt.strip() for opt in q["options"] if opt.strip()]
-        if len(options) < 2:
+        q_type = str(q.get("question_type") or "mcq").lower()
+        raw_options = q.get("options") or []
+        options = [opt.strip() for opt in raw_options if opt and opt.strip()]
+        if q_type != "typing" and len(options) < 2:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Each question must have at least 2 options.",
+                detail="Each choice question must have at least 2 options.",
             )
-        correct_idx = q["correct_option_index"]
-        if correct_idx < 0 or correct_idx >= len(options):
+        correct_idx = int(q.get("correct_option_index", 0))
+        if options and (correct_idx < 0 or correct_idx >= len(options)):
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="correct_option_index is out of bounds for question options.",
@@ -433,9 +435,11 @@ def create_assessment(
                 organization_id=org_id,
                 assessment_id=assessment.id,
                 competency_key=comp_key,
+                question_type=str(q.get("question_type") or "mcq").lower(),
                 prompt_text=q["prompt_text"].strip(),
                 options_json=options,
                 correct_option_index=correct_idx,
+                metadata_json=q.get("metadata"),
                 explanation=q.get("explanation"),
                 image_url=q.get("image_url"),
                 max_score=float(q.get("max_score", 10.0)),
@@ -721,6 +725,161 @@ def _ensure_org_starter_curriculum_if_empty(db: Session, user: User) -> None:
         )
 
 
+def _public_question_metadata(
+    q_type: str, metadata: dict[str, Any] | None
+) -> dict[str, Any]:
+    """Strip grading keys/answers from question metadata before returning to learners."""
+    meta = metadata or {}
+    out: dict[str, Any] = {}
+    if meta.get("snippet"):
+        out["snippet"] = meta["snippet"]
+    if meta.get("placeholder"):
+        out["placeholder"] = meta["placeholder"]
+    if q_type == "typing":
+        out["min_length"] = int(meta.get("min_length", 20))
+    if q_type == "multi_select":
+        expected = meta.get("correct_indices") or []
+        if expected:
+            out["expected_count"] = len(expected)
+    return out
+
+
+def _evaluate_question_answer(
+    *,
+    q_type: str,
+    options: list[str],
+    correct_idx: int,
+    metadata: dict[str, Any] | None,
+    max_score: float,
+    selected_idx: int | None,
+    selected_indices: list[int] | None,
+    text_answer: str | None,
+) -> tuple[bool, float, dict[str, Any] | None, int]:
+    """Grade mcq, multi_select, or typing rubric questions deterministically."""
+    q_kind = (q_type or "mcq").lower()
+    meta = metadata or {}
+
+    if q_kind == "typing":
+        text = (text_answer or "").strip()
+        min_len = int(meta.get("min_length", 20))
+        rubric_groups: list[dict[str, Any]] = meta.get("rubric_groups") or []
+        forbidden: list[str] = meta.get("forbidden_patterns") or []
+        lowered = text.lower()
+
+        forbidden_hits = [pat for pat in forbidden if pat.lower() in lowered]
+        matched: list[str] = []
+        missing: list[str] = []
+
+        if len(text) < min_len:
+            missing.append(f"Write a full response (at least {min_len} characters).")
+            return (
+                False,
+                0.0,
+                {
+                    "matched_criteria": [],
+                    "missing_criteria": missing,
+                    "forbidden_hits": forbidden_hits,
+                },
+                0,
+            )
+
+        for grp in rubric_groups:
+            label = str(grp.get("label") or "Key concept")
+            kws = [str(k).lower() for k in (grp.get("keywords") or [])]
+            if any(k in lowered for k in kws):
+                matched.append(label)
+            else:
+                missing.append(label)
+
+        if forbidden_hits:
+            return (
+                False,
+                0.0,
+                {
+                    "matched_criteria": matched,
+                    "missing_criteria": missing,
+                    "forbidden_hits": [
+                        f"Remove exposed or unverified string: {h}" for h in forbidden_hits
+                    ],
+                },
+                0,
+            )
+
+        total_groups = len(rubric_groups)
+        if total_groups == 0:
+            return True, float(max_score), {"matched_criteria": ["Response submitted"], "missing_criteria": [], "forbidden_hits": []}, 0
+
+        min_hits = min(int(meta.get("min_hits", 2)), total_groups)
+        ratio = len(matched) / total_groups
+        if len(matched) >= min_hits:
+            awarded = round(float(max_score) * ratio, 2)
+            return (
+                True,
+                awarded,
+                {
+                    "matched_criteria": matched,
+                    "missing_criteria": missing,
+                    "forbidden_hits": [],
+                },
+                0,
+            )
+        partial = round(float(max_score) * ratio * 0.5, 2) if matched else 0.0
+        return (
+            False,
+            partial,
+            {
+                "matched_criteria": matched,
+                "missing_criteria": missing,
+                "forbidden_hits": [],
+            },
+            0,
+        )
+
+    if q_kind == "multi_select":
+        raw_picked = selected_indices if selected_indices is not None else ([selected_idx] if selected_idx is not None else [])
+        if not raw_picked:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Please select at least one option for multi-select questions.",
+            )
+        for idx_val in raw_picked:
+            if idx_val < 0 or idx_val >= len(options):
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Selected option is out of bounds.",
+                )
+        picked = set(raw_picked)
+        expected = set(meta.get("correct_indices") or [correct_idx])
+        right_hits = len(picked & expected)
+        wrong_hits = len(picked - expected)
+        is_exact = picked == expected
+        if is_exact:
+            ratio = 1.0
+        else:
+            ratio = max(0.0, (right_hits - 0.5 * wrong_hits) / max(len(expected), 1))
+        awarded = round(float(max_score) * ratio, 2)
+        feedback = {
+            "matched_criteria": [f"{right_hits} of {len(expected)} target item(s) spotted"]
+            if right_hits
+            else [],
+            "missing_criteria": [
+                f"Expected {len(expected)} correct item(s); avoid wrong choices ({wrong_hits} extra picked)."
+            ]
+            if not is_exact
+            else [],
+            "forbidden_hits": [],
+        }
+        return is_exact, awarded, feedback, next(iter(picked), 0)
+
+    if selected_idx is None or selected_idx < 0 or selected_idx >= len(options):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Selected answer option is out of bounds.",
+        )
+    is_correct = selected_idx == correct_idx
+    return is_correct, (float(max_score) if is_correct else 0.0), None, selected_idx
+
+
 def list_employee_assessments(db: Session, user: User) -> list[dict[str, Any]]:
     """List assessments assigned to the current employee (or seed starter org catalog if empty)."""
     _ensure_org_starter_curriculum_if_empty(db, user)
@@ -779,8 +938,12 @@ def list_employee_assessments(db: Session, user: User) -> list[dict[str, Any]]:
                         "competency_label": COMPETENCY_MAP[q.competency_key].label
                         if q.competency_key in COMPETENCY_MAP
                         else q.competency_key,
+                        "question_type": q.question_type or "mcq",
                         "prompt_text": q.prompt_text,
-                        "options": q.options_json,
+                        "options": q.options_json or [],
+                        "metadata": _public_question_metadata(
+                            q.question_type or "mcq", q.metadata_json
+                        ),
                         "image_url": q.image_url,
                         "max_score": q.max_score,
                     }
@@ -901,7 +1064,7 @@ def submit_assessment_attempt(
             detail="Assessment has no questions.",
         )
 
-    answers_by_qid: dict[uuid.UUID, int] = {}
+    answers_by_qid: dict[uuid.UUID, dict[str, Any]] = {}
     for ans in answers:
         qid = ans["question_id"]
         if qid not in questions_by_id:
@@ -909,7 +1072,7 @@ def submit_assessment_attempt(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Answer references a question outside this assessment.",
             )
-        answers_by_qid[qid] = ans["selected_option_index"]
+        answers_by_qid[qid] = ans
 
     if len(answers_by_qid) != len(questions_by_id):
         raise HTTPException(
@@ -923,14 +1086,18 @@ def submit_assessment_attempt(
     comp_totals: dict[str, list[float]] = {}
 
     for qid, question in questions_by_id.items():
-        selected = answers_by_qid[qid]
-        if selected < 0 or selected >= len(question.options_json):
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Selected answer option is out of bounds.",
-            )
-        is_correct = selected == question.correct_option_index
-        awarded = float(question.max_score) if is_correct else 0.0
+        ans_item = answers_by_qid[qid]
+        q_kind = (question.question_type or "mcq").lower()
+        is_correct, awarded, feedback, normalized_idx = _evaluate_question_answer(
+            q_type=q_kind,
+            options=question.options_json or [],
+            correct_idx=question.correct_option_index,
+            metadata=question.metadata_json,
+            max_score=float(question.max_score),
+            selected_idx=ans_item.get("selected_option_index"),
+            selected_indices=ans_item.get("selected_indices"),
+            text_answer=ans_item.get("text_answer"),
+        )
         max_pts = float(question.max_score)
         total_awarded += awarded
         total_max += max_pts
@@ -945,7 +1112,10 @@ def submit_assessment_attempt(
             question_id=question.id,
             user_id=user.id,
             competency_key=question.competency_key,
-            selected_option_index=selected,
+            selected_option_index=normalized_idx,
+            selected_indices_json=ans_item.get("selected_indices"),
+            response_text=(ans_item.get("text_answer") or "").strip() or None,
+            feedback_json=feedback,
             is_correct=is_correct,
             score_awarded=awarded,
             max_score=max_pts,
@@ -1084,9 +1254,9 @@ def submit_assessment_attempt(
         occurred_at=now,
     )
 
-    # Generate data-driven recommendations for competencies below 70%.
+    # Generate data-driven recommendations for competencies below 75% and resolve those >= 75%.
     for comp_key, comp_score in cumulative_comp_scores.items():
-        if comp_score < 70.0:
+        if comp_score < 75.0:
             existing_rec = db.scalar(
                 select(LearningRecommendation).where(
                     LearningRecommendation.organization_id == user.organization_id,
@@ -1105,7 +1275,7 @@ def submit_assessment_attempt(
                     )
                     .limit(1)
                 )
-                priority = "HIGH" if comp_score < 50.0 else "MEDIUM"
+                priority = "HIGH" if comp_score < 55.0 else "MEDIUM"
                 comp_label = COMPETENCY_MAP[comp_key].label
                 rec = LearningRecommendation(
                     organization_id=user.organization_id,
@@ -1113,8 +1283,8 @@ def submit_assessment_attempt(
                     competency_key=comp_key,
                     recommended_module_id=matching_module.id if matching_module else None,
                     reason=(
-                        f"{comp_label} scored {comp_score}% (below the 70% target). "
-                        "Recommended targeted practice and training."
+                        f"{comp_label} scored {comp_score}% (target >= 75%). "
+                        "Watch the video lesson and pass the Skill Mastery Test."
                     ),
                     priority=priority,
                     status="OPEN",
@@ -1132,6 +1302,19 @@ def submit_assessment_attempt(
                     details={"competency_key": comp_key, "score": comp_score, "priority": priority},
                     occurred_at=now,
                 )
+        else:
+            open_recs = list(
+                db.scalars(
+                    select(LearningRecommendation).where(
+                        LearningRecommendation.organization_id == user.organization_id,
+                        LearningRecommendation.user_id == user.id,
+                        LearningRecommendation.competency_key == comp_key,
+                        LearningRecommendation.status.in_(["OPEN", "IN_PROGRESS"]),
+                    )
+                ).all()
+            )
+            for r in open_recs:
+                r.status = "COMPLETED"
 
     # Engagement XP + badges (separate from competence score).
     award_engagement_xp(
@@ -1498,7 +1681,9 @@ def submit_module_quiz(
             detail="This module does not define a knowledge-check quiz.",
         )
 
-    ans_map = {str(a["question_id"]): int(a["selected_index"]) for a in answers}
+    ans_map = {str(a["question_id"]): a for a in answers}
+    total_awarded = 0.0
+    total_max = 0.0
     correct_count = 0
     reviews: list[dict[str, Any]] = []
 
@@ -1509,24 +1694,43 @@ def submit_module_quiz(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Please answer every quiz question before submitting.",
             )
-        selected = ans_map[qid]
-        correct_idx = int(q["correct_index"])
-        is_correct = selected == correct_idx
+        ans_item = ans_map[qid]
+        q_kind = str(q.get("type") or "mcq").lower()
+        q_meta = q.get("metadata") or {}
+        is_correct, awarded, feedback, normalized_idx = _evaluate_question_answer(
+            q_type=q_kind,
+            options=q.get("options") or [],
+            correct_idx=int(q.get("correct_index", 0)),
+            metadata=q_meta,
+            max_score=10.0,
+            selected_idx=ans_item.get("selected_index"),
+            selected_indices=ans_item.get("selected_indices"),
+            text_answer=ans_item.get("text_answer"),
+        )
+        total_awarded += awarded
+        total_max += 10.0
         if is_correct:
             correct_count += 1
         reviews.append(
             {
                 "question_id": qid,
+                "type": q_kind,
                 "prompt": q["prompt"],
-                "options": q["options"],
-                "selected_index": selected,
-                "correct_index": correct_idx,
+                "snippet": q_meta.get("snippet"),
+                "options": q.get("options") or [],
+                "selected_index": normalized_idx,
+                "selected_indices": ans_item.get("selected_indices"),
+                "text_answer": (ans_item.get("text_answer") or "").strip() or None,
+                "correct_index": int(q.get("correct_index", 0)),
+                "correct_indices": q_meta.get("correct_indices"),
+                "sample_answer": q_meta.get("sample_answer"),
+                "feedback": feedback,
                 "is_correct": is_correct,
                 "explanation": q.get("explanation"),
             }
         )
 
-    score = round((correct_count / len(quiz_questions)) * 100.0, 1)
+    score = round((total_awarded / total_max) * 100.0, 1) if total_max > 0 else 0.0
     passed = score >= 60.0
     assignment.quiz_score = max(assignment.quiz_score or 0.0, score)
 
@@ -1585,6 +1789,7 @@ def get_assessment_attempt_review(
     question_reviews = []
     for q in attempt.assessment.questions:
         resp = resp_by_qid.get(q.id)
+        q_meta = q.metadata_json or {}
         question_reviews.append(
             {
                 "question_id": q.id,
@@ -1592,10 +1797,17 @@ def get_assessment_attempt_review(
                 "competency_label": COMPETENCY_MAP[q.competency_key].label
                 if q.competency_key in COMPETENCY_MAP
                 else q.competency_key,
+                "question_type": q.question_type or "mcq",
                 "prompt_text": q.prompt_text,
-                "options": q.options_json,
+                "snippet": q_meta.get("snippet"),
+                "options": q.options_json or [],
                 "selected_option_index": resp.selected_option_index if resp else None,
+                "selected_indices": resp.selected_indices_json if resp else None,
+                "text_answer": resp.response_text if resp else None,
                 "correct_option_index": q.correct_option_index,
+                "correct_indices": q_meta.get("correct_indices"),
+                "sample_answer": q_meta.get("sample_answer"),
+                "feedback": resp.feedback_json if resp else None,
                 "is_correct": resp.is_correct if resp else False,
                 "score_awarded": resp.score_awarded if resp else 0.0,
                 "max_score": q.max_score,

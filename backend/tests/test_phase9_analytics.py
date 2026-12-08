@@ -553,9 +553,7 @@ def test_curriculum_seeder_module_quiz_review_and_leaderboard(analytics_env) -> 
             TrainingModule.title == "Prompt Architecture & Structured Outputs"
         )
     )
-    correct_idx_by_qid = {
-        q["id"]: q["correct_index"] for q in first_mod_db.quiz_json
-    }
+    quiz_meta_by_qid = {q["id"]: q for q in first_mod_db.quiz_json}
     db.close()
 
     with TestClient(app) as client:
@@ -578,6 +576,8 @@ def test_curriculum_seeder_module_quiz_review_and_leaderboard(analytics_env) -> 
         first_mod = mods[0]
         assert len(first_mod["lessons"]) == 3
         assert len(first_mod["quiz_questions"]) == 4
+        assert "youtube-nocookie.com/embed/" in (first_mod["video_url"] or "")
+        assert (first_mod["thumbnail_url"] or "").startswith("/media/photos/")
 
         # Complete individual video lesson and advance progress.
         lesson_id = first_mod["lessons"][0]["id"]
@@ -588,11 +588,30 @@ def test_curriculum_seeder_module_quiz_review_and_leaderboard(analytics_env) -> 
         assert l_res.status_code == 200
         assert lesson_id in l_res.json()["completed_lesson_ids"]
 
-        # Submit in-module knowledge-check quiz with the canonical right answers.
-        q_answers = [
-            {"question_id": q["id"], "selected_index": correct_idx_by_qid[q["id"]]}
-            for q in first_mod["quiz_questions"]
-        ]
+        # Submit mixed typing + multi-select + scenario module quiz.
+        q_answers = []
+        for q in first_mod["quiz_questions"]:
+            spec = quiz_meta_by_qid[q["id"]]
+            q_type = spec.get("type", "mcq")
+            if q_type == "typing":
+                q_answers.append(
+                    {
+                        "question_id": q["id"],
+                        "text_answer": spec["metadata"]["sample_answer"],
+                    }
+                )
+            elif q_type == "multi_select":
+                q_answers.append(
+                    {
+                        "question_id": q["id"],
+                        "selected_indices": spec["metadata"]["correct_indices"],
+                    }
+                )
+            else:
+                q_answers.append(
+                    {"question_id": q["id"], "selected_index": spec["correct_index"]}
+                )
+
         quiz_res = client.post(
             f"/api/learning/my-modules/{first_mod['assignment_id']}/quiz",
             headers={"X-CSRF-Token": csrf},
@@ -601,6 +620,7 @@ def test_curriculum_seeder_module_quiz_review_and_leaderboard(analytics_env) -> 
         assert quiz_res.status_code == 200
         assert quiz_res.json()["passed"] is True
         assert quiz_res.json()["module_status"] == "COMPLETED"
+        assert any(r.get("type") == "typing" and r["feedback"]["matched_criteria"] for r in quiz_res.json()["reviews"])
 
         # Leaderboard and enriched gamification badge catalog must be returned (employees only).
         lb_res = client.get("/api/learning/leaderboard")
@@ -623,27 +643,59 @@ def test_curriculum_seeder_module_quiz_review_and_leaderboard(analytics_env) -> 
             for a in assess_res.json()
             if a["title"] == "Velmiq 8-Competency AI Readiness Diagnostic"
         )
-        assert len(diag["questions"]) == 24
+        assert len(diag["questions"]) == 16
         assert len(assess_res.json()) == 8
+        # Ensure answers/rubrics never leak prior to submission.
+        typing_q = next(q for q in diag["questions"] if q["question_type"] == "typing")
+        assert "rubric_groups" not in (typing_q.get("metadata") or {})
+        assert "sample_answer" not in (typing_q.get("metadata") or {})
+
         start_res = client.post(
             f"/api/learning/assessments/{diag['assessment_id']}/start",
             headers={"X-CSRF-Token": csrf},
         )
         assert start_res.status_code == 201
         attempt_id = start_res.json()["attempt_id"]
+
+        diag_answers = []
+        for q in diag["questions"]:
+            qt = q["question_type"]
+            if qt == "typing":
+                # Keep one secret unredacted on privacy_security typing to test forbidden check.
+                if q["competency_key"] == "privacy_security":
+                    diag_answers.append(
+                        {
+                            "question_id": q["id"],
+                            "text_answer": "HTTP 502 on /api/checkout with priya@client.com token",
+                        }
+                    )
+                else:
+                    diag_answers.append(
+                        {
+                            "question_id": q["id"],
+                            "text_answer": "Analyze ONLY inside <ticket>. Output valid JSON with null for missing fields and strip proxy bias using human audit plus idempotency key fallback.",
+                        }
+                    )
+            elif qt == "multi_select":
+                diag_answers.append({"question_id": q["id"], "selected_indices": [1, 2]})
+            else:
+                diag_answers.append({"question_id": q["id"], "selected_option_index": 1})
+
         submit_res = client.post(
             f"/api/learning/attempts/{attempt_id}/submit",
             headers={"X-CSRF-Token": csrf},
-            json={
-                "answers": [
-                    {"question_id": q["id"], "selected_option_index": 0}
-                    for q in diag["questions"]
-                ]
-            },
+            json={"answers": diag_answers},
         )
         assert submit_res.status_code == 200
         assert submit_res.json()["status"] == "SUBMITTED"
-        assert len(submit_res.json()["question_reviews"]) == 24
+        assert len(submit_res.json()["question_reviews"]) == 16
+        sec_review = next(
+            r
+            for r in submit_res.json()["question_reviews"]
+            if r["question_type"] == "typing" and r["competency_key"] == "privacy_security"
+        )
+        assert sec_review["is_correct"] is False
+        assert sec_review["feedback"]["forbidden_hits"]
         assert submit_res.json()["question_reviews"][0]["explanation"]
 
 
@@ -785,9 +837,9 @@ def test_auto_seed_on_new_org_and_employee_activation(analytics_env, monkeypatch
             )
         ).all()
     )
-    assert len(questions) == 100
-    distinct_correct = {q.correct_option_index for q in questions}
-    assert len(distinct_correct) >= 3
+    assert len(questions) == 76
+    distinct_types = {q.question_type for q in questions}
+    assert {"mcq", "typing", "multi_select"}.issubset(distinct_types)
 
     # Create & activate a new employee via invitation -> auto-assigned all 8 courses + 8 assessments.
     from app.schemas.user import EmployeeCreateRequest
@@ -828,4 +880,4 @@ def test_auto_seed_on_new_org_and_employee_activation(analytics_env, monkeypatch
         my_assess = client.get("/api/learning/my-assessments").json()
         assert len(my_mods) == 8
         assert len(my_assess) == 8
-        assert sum(a["question_count"] for a in my_assess) == 100
+        assert sum(a["question_count"] for a in my_assess) == 76

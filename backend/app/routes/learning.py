@@ -309,8 +309,17 @@ def get_my_modules(
             "quiz_questions": [
                 {
                     "id": q.get("id"),
+                    "type": q.get("type") or "mcq",
                     "prompt": q.get("prompt"),
                     "options": q.get("options", []),
+                    "snippet": (q.get("metadata") or {}).get("snippet"),
+                    "placeholder": (q.get("metadata") or {}).get("placeholder"),
+                    "min_length": (q.get("metadata") or {}).get("min_length", 20),
+                    "expected_count": len(
+                        (q.get("metadata") or {}).get("correct_indices") or []
+                    )
+                    if (q.get("type") == "multi_select")
+                    else None,
                     "image_url": q.get("image_url"),
                 }
                 for q in ((r.module.quiz_json or []) if r.module else [])
