@@ -6,6 +6,11 @@ export async function fetchSuperadminDashboard() {
   return data;
 }
 
+export async function resetAllPlatformData(payload) {
+  const { data } = await api.post('/api/superadmin/platform-reset', payload);
+  return data;
+}
+
 export async function fetchOrganizations(params) {
   const { data } = await api.get('/api/superadmin/organizations', { params });
   return data;

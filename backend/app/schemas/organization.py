@@ -170,6 +170,24 @@ class SuperadminDashboardResponse(BaseModel):
     recent_activity: list[SuperadminActivityItem]
 
 
+class SuperadminPlatformResetRequest(BaseModel):
+    """Multi-factor confirmation payload to wipe all tenant, user, and course data."""
+
+    confirm_phrase: str = Field(..., min_length=5, max_length=100)
+    current_password: str = Field(..., min_length=1, max_length=128)
+    acknowledge_irreversible: bool = False
+
+
+class SuperadminPlatformResetResponse(BaseModel):
+    """Summary of records permanently removed by a Superadmin platform wipe."""
+
+    organizations_deleted: int
+    users_deleted: int
+    assessments_deleted: int
+    modules_deleted: int
+    message: str
+
+
 class DepartmentCreateRequest(BaseModel):
     """Payload to create a department in the authenticated organization."""
 

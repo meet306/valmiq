@@ -632,3 +632,94 @@ def test_curriculum_seeder_module_quiz_review_and_leaderboard(analytics_env) -> 
         assert submit_res.json()["status"] == "SUBMITTED"
         assert len(submit_res.json()["question_reviews"]) == 16
         assert submit_res.json()["question_reviews"][0]["explanation"]
+
+
+def test_superadmin_platform_reset_security_and_clean_wipe(analytics_env) -> None:
+    app, session_local, _ = analytics_env
+    from app.services.seed_service import (
+        seed_all_active_organizations,
+        seed_demo_organization_and_activity,
+    )
+
+    db = session_local()
+    seed_demo_organization_and_activity(db)
+    db.close()
+
+    with TestClient(app) as client:
+        # 1. Org employee cannot call Superadmin platform reset (403).
+        emp_login = client.post(
+            "/api/auth/login",
+            json={"identifier": "maya@apex-velmiq.local", "password": "VelmiqUser!2026"},
+        )
+        assert emp_login.status_code == 200
+        emp_csrf = emp_login.json()["csrf_token"]
+        blocked_emp = client.post(
+            "/api/superadmin/platform-reset",
+            headers={"X-CSRF-Token": emp_csrf},
+            json={
+                "acknowledge_irreversible": True,
+                "confirm_phrase": "DELETE ALL PLATFORM DATA",
+                "current_password": "RootPassword!2026",
+            },
+        )
+        assert blocked_emp.status_code == 403
+
+        # 2. Superadmin signs in via unified /api/auth/login.
+        sa_login = client.post(
+            "/api/auth/login",
+            json={"identifier": "root@velmiq.local", "password": "RootPassword!2026"},
+        )
+        assert sa_login.status_code == 200
+        sa_csrf = sa_login.json()["csrf_token"]
+
+        # 3. Missing acknowledgment, wrong phrase, or wrong password must reject cleanly.
+        bad_phrase = client.post(
+            "/api/superadmin/platform-reset",
+            headers={"X-CSRF-Token": sa_csrf},
+            json={
+                "acknowledge_irreversible": True,
+                "confirm_phrase": "wrong phrase",
+                "current_password": "RootPassword!2026",
+            },
+        )
+        assert bad_phrase.status_code == 400
+
+        bad_pass = client.post(
+            "/api/superadmin/platform-reset",
+            headers={"X-CSRF-Token": sa_csrf},
+            json={
+                "acknowledge_irreversible": True,
+                "confirm_phrase": "DELETE ALL PLATFORM DATA",
+                "current_password": "WrongPassword!2026",
+            },
+        )
+        assert bad_pass.status_code == 403
+
+        # 4. Valid multi-factor reset wipes all orgs, org users, courses, and assessments.
+        wipe_res = client.post(
+            "/api/superadmin/platform-reset",
+            headers={"X-CSRF-Token": sa_csrf},
+            json={
+                "acknowledge_irreversible": True,
+                "confirm_phrase": "DELETE ALL PLATFORM DATA",
+                "current_password": "RootPassword!2026",
+            },
+        )
+        assert wipe_res.status_code == 200
+        body = wipe_res.json()
+        assert body["organizations_deleted"] >= 2
+        assert body["users_deleted"] >= 4
+        assert body["modules_deleted"] >= 8
+        assert body["assessments_deleted"] >= 3
+
+        # 5. Superadmin session stays alive and platform counts are zeroed.
+        dash_res = client.get("/api/superadmin/dashboard")
+        assert dash_res.status_code == 200
+        assert dash_res.json()["total_organizations"] == 0
+        assert dash_res.json()["total_users"] == 0
+
+    # 6. Automatic startup seeding stays skipped after explicit platform reset.
+    db_check = session_local()
+    skipped = seed_all_active_organizations(db_check)
+    assert skipped["demo"]["organization_code"] == "SKIPPED_AFTER_RESET"
+    db_check.close()

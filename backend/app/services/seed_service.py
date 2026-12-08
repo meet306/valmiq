@@ -13,6 +13,7 @@ from app.models import (
     Assessment,
     AssessmentAssignment,
     AssessmentQuestion,
+    AuditLog,
     Department,
     Organization,
     OrganizationStatus,
@@ -1282,9 +1283,33 @@ def _seed_employee_journeys(
     )
 
 
-def seed_all_active_organizations(db: Session, *, assign_to_employees: bool = True) -> dict[str, Any]:
-    """Seed the APEX demo org and ensure every active organization has the full curriculum."""
+def seed_all_active_organizations(
+    db: Session, *, assign_to_employees: bool = True, force: bool = False
+) -> dict[str, Any]:
+    """Seed the APEX demo org and ensure every active organization has the full curriculum.
+
+    If a Superadmin previously wiped the platform (PLATFORM_DATA_RESET audit log) and
+    force=False, automatic startup seeding is skipped so production stays clean.
+    """
     enable_rls_auth_bypass(db)
+    if not force:
+        was_reset = db.scalar(
+            select(AuditLog)
+            .where(AuditLog.action == "PLATFORM_DATA_RESET")
+            .limit(1)
+        )
+        if was_reset is not None:
+            return {
+                "demo": {
+                    "organization_code": "SKIPPED_AFTER_RESET",
+                    "created_org": False,
+                    "modules_added": 0,
+                    "assessments_added": 0,
+                    "assignments_created": 0,
+                },
+                "other_orgs_synced": 0,
+            }
+
     demo_result = seed_demo_organization_and_activity(db)
 
     other_orgs = list(

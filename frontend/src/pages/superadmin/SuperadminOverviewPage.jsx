@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Building2, CheckCircle2, Clock, PlusCircle, Users } from 'lucide-react';
+import { Building2, CheckCircle2, Clock, PlusCircle, ShieldAlert, Users } from 'lucide-react';
 import AlertBanner from '../../components/AlertBanner';
 import { extractApiError } from '../../services/api';
 import {
@@ -70,13 +70,22 @@ export default function SuperadminOverviewPage() {
           <p className="text-sm text-slate-600">
             Monitor tenant organizations, onboarding status, and platform activity.
           </p>
-          <Link
-            to="/superadmin/organizations/new"
-            className="inline-flex items-center gap-2 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
-          >
-            <PlusCircle className="h-4 w-4" />
-            Create Organization
-          </Link>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Link
+              to="/superadmin/settings#platform-reset"
+              className="inline-flex items-center gap-1.5 rounded-md border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+            >
+              <ShieldAlert className="h-4 w-4" />
+              Clean All Platform Data
+            </Link>
+            <Link
+              to="/superadmin/organizations/new"
+              className="inline-flex items-center gap-2 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+            >
+              <PlusCircle className="h-4 w-4" />
+              Create Organization
+            </Link>
+          </div>
         </div>
 
         <AlertBanner type="error" message={error} onClose={() => setError('')} />

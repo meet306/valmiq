@@ -19,6 +19,8 @@ from app.schemas.organization import (
     OrganizationUpdateRequest,
     PaginatedOrganizationsResponse,
     SuperadminDashboardResponse,
+    SuperadminPlatformResetRequest,
+    SuperadminPlatformResetResponse,
 )
 from app.services.invitation_service import dispatch_invitation_email
 from app.services.organization_service import (
@@ -29,6 +31,7 @@ from app.services.organization_service import (
     update_organization,
     update_organization_status,
 )
+from app.services.superadmin_service import reset_all_platform_data
 
 router = APIRouter(prefix="/api/superadmin", tags=["Superadmin"])
 
@@ -40,6 +43,23 @@ def get_dashboard(
 ) -> SuperadminDashboardResponse:
     """Return platform-wide statistics and recent activity for Superadmin."""
     return get_superadmin_dashboard_stats(db)
+
+
+@router.post("/platform-reset", response_model=SuperadminPlatformResetResponse)
+def post_platform_reset(
+    payload: SuperadminPlatformResetRequest,
+    current_user: User = Depends(require_role(UserRole.SUPERADMIN)),
+    db: Session = Depends(get_db),
+) -> SuperadminPlatformResetResponse:
+    """Permanently wipe all organizations, org users, and learning data after verification."""
+    result = reset_all_platform_data(
+        db,
+        current_user,
+        confirm_phrase=payload.confirm_phrase,
+        current_password=payload.current_password,
+        acknowledge_irreversible=payload.acknowledge_irreversible,
+    )
+    return SuperadminPlatformResetResponse(**result)
 
 
 @router.get("/organizations", response_model=PaginatedOrganizationsResponse)

@@ -18,6 +18,11 @@ def main() -> int:
         action="store_true",
         help="Create modules and assessments without assigning them to employees.",
     )
+    parser.add_argument(
+        "--force",
+        action="store_true",
+        help="Seed demo organization even if PLATFORM_DATA_RESET was previously run.",
+    )
     args = parser.parse_args()
 
     settings = get_settings()
@@ -25,7 +30,7 @@ def main() -> int:
     db = session_factory()
     try:
         summary = seed_all_active_organizations(
-            db, assign_to_employees=not args.no_assign
+            db, assign_to_employees=not args.no_assign, force=args.force
         )
         demo = summary["demo"]
         print(
