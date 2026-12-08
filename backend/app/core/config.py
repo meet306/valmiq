@@ -78,7 +78,8 @@ def validate_startup_config(settings: Settings) -> None:
             errors.append(f"{name} is required and cannot be empty.")
 
     if settings.DATABASE_URL and not (
-        settings.DATABASE_URL.startswith("postgresql://")
+        settings.DATABASE_URL.startswith("postgres://")
+        or settings.DATABASE_URL.startswith("postgresql://")
         or settings.DATABASE_URL.startswith("postgresql+psycopg2://")
     ):
         errors.append("DATABASE_URL must use a PostgreSQL connection scheme.")
