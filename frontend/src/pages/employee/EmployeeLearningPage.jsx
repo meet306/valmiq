@@ -11,8 +11,10 @@ import {
   Keyboard,
   Play,
   PlayCircle,
+  Printer,
   Square,
   Target,
+  Trophy,
   XCircle,
   Zap,
 } from 'lucide-react';
@@ -31,6 +33,26 @@ import {
   submitMyModuleQuiz,
 } from '../../services/platform';
 import EmployeeShell from './EmployeeShell';
+
+const SKILL_TO_CERT_CATEGORY = {
+  prompt_engineering: 'TECHNICAL',
+  privacy_security: 'SECURITY_GOVERNANCE',
+  critical_verification: 'VERIFICATION',
+  workflow_automation: 'APPLIED_AUTOMATION',
+  data_literacy: 'ANALYTICS',
+  ai_ethics_safety: 'GOVERNANCE',
+  domain_application: 'DOMAIN_APPLIED',
+  collaboration_communication: 'DOMAIN_APPLIED',
+};
+
+function findMatchingCertExam(competencyKey, assessments) {
+  const targetCat = SKILL_TO_CERT_CATEGORY[competencyKey];
+  if (targetCat) {
+    const match = (assessments || []).find((a) => a.category === targetCat);
+    if (match) return match;
+  }
+  return (assessments || [])[0] || null;
+}
 
 const LEVEL_BADGE = {
   FOUNDATION: 'bg-emerald-50 text-emerald-700 border-emerald-200',
@@ -137,6 +159,7 @@ export default function EmployeeLearningPage() {
   const [assessInlineError, setAssessInlineError] = useState('');
   const [submittingAssess, setSubmittingAssess] = useState(false);
   const [attemptReview, setAttemptReview] = useState(null);
+  const [certificateData, setCertificateData] = useState(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -244,7 +267,6 @@ export default function EmployeeLearningPage() {
     if (unanswered.length > 0) {
       const msg = `Please complete all ${qs.length} challenges (ensure typed answers meet minimum length) before submitting (${qs.length - unanswered.length}/${qs.length} ready).`;
       setQuizInlineError(msg);
-      setError(msg);
       quizTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       return;
     }
@@ -266,16 +288,17 @@ export default function EmployeeLearningPage() {
         return { question_id: q.id, selected_index: Number(val) };
       });
 
-      const res = await submitMyModuleQuiz(activeModule.assignment_id, payloadAnswers);
+      const res = await submitMyModuleQuiz(activeModule.assignment_id, {
+        answers: payloadAnswers,
+      });
       setQuizResult(res);
       if (res.passed) {
         setSuccess(
-          `Skill Test passed (${res.score}%)! "${activeModule.title}" mastered (+${activeModule.xp_reward} XP).`
+          `Skill Test passed (${res.score}%)! "${activeModule.title}" completed (+${activeModule.xp_reward} XP).`
         );
       } else {
-        const failMsg = `Skill Test scored ${res.score}% (need 60%+ to pass). Review the rubric feedback below and retry!`;
+        const failMsg = `Skill Test scored ${res.score}% (need 60%+ to pass). Review the feedback below and retry.`;
         setQuizInlineError(failMsg);
-        setError(failMsg);
       }
       const refreshed = await loadData();
       const updated = refreshed?.modList?.find(
@@ -288,7 +311,6 @@ export default function EmployeeLearningPage() {
     } catch (err) {
       const msg = extractApiError(err);
       setQuizInlineError(msg);
-      setError(msg);
     } finally {
       setSavingModuleAction(false);
     }
@@ -400,20 +422,24 @@ export default function EmployeeLearningPage() {
     (analytics?.competencies || []).map((c) => [c.key, c])
   );
 
-  // Enrich & sort modules: identified gaps (< 75% and not yet completed) first!
+  // Enrich & sort modules: identified gaps (< 80% and not yet completed) first!
   const enrichedModules = modules
     .map((m) => {
       const compInfo = compScoreMap[m.competency_key];
       const baselineScore = compInfo?.assessed ? compInfo.score : null;
       const isCompleted = m.status === 'COMPLETED';
       const isGap =
-        baselineScore !== null && baselineScore < 75 && !isCompleted;
-      const isMastered = isCompleted || (baselineScore !== null && baselineScore >= 75);
+        baselineScore !== null && baselineScore < 80 && !isCompleted;
+      const isMastered = isCompleted || (baselineScore !== null && baselineScore >= 80);
+      const certExam = findMatchingCertExam(m.competency_key, assessments);
+      const certEarned = (certExam?.latest_score || 0) >= 80;
       return {
         ...m,
         baselineScore,
         isGap,
         isMastered,
+        certExam,
+        certEarned,
       };
     })
     .sort((a, b) => {
@@ -725,11 +751,32 @@ export default function EmployeeLearningPage() {
                       attemptReview.passed ? 'text-emerald-600' : 'text-amber-700'
                     }`}
                   >
-                    {attemptReview.passed
+                    {attemptReview.certificate_earned
+                      ? 'Certified (80%+ Pass) • Achievement Unlocked'
+                      : attemptReview.passed
                       ? `Passed (${attemptReview.passing_score}% target)`
                       : `Skill Gaps Detected (< ${attemptReview.passing_score}% target)`}
                   </div>
                 </div>
+                {attemptReview.certificate_earned && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setCertificateData({
+                        title: attemptReview.assessment_title,
+                        score: attemptReview.total_score,
+                        recipient: attemptReview.recipient_name,
+                        organization: attemptReview.organization_name,
+                        certificateId: attemptReview.certificate_id,
+                        issuedAt: attemptReview.submitted_at,
+                      })
+                    }
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-4 py-2 text-xs font-bold text-white hover:bg-amber-600 shadow-sm"
+                  >
+                    <Award className="h-4 w-4" />
+                    View Certificate
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {
@@ -1011,7 +1058,7 @@ export default function EmployeeLearningPage() {
 
                     {quizResult && (
                       <div
-                        className={`rounded-xl border p-4 text-sm ${
+                        className={`rounded-xl border p-4 text-sm space-y-3 ${
                           quizResult.passed
                             ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
                             : 'border-amber-200 bg-amber-50 text-amber-900'
@@ -1020,8 +1067,41 @@ export default function EmployeeLearningPage() {
                         <div className="font-bold">
                           Result: {quizResult.score}% ({quizResult.correct_count}/
                           {quizResult.total_count} passed) —{' '}
-                          {quizResult.passed ? 'Skill Completed!' : 'Review feedback & try again'}
+                          {quizResult.passed ? 'Course Completed!' : 'Review feedback & try again'}
                         </div>
+                        {quizResult.passed && (() => {
+                          const certExam = findMatchingCertExam(
+                            activeModule.competency_key,
+                            assessments
+                          );
+                          if (!certExam) return null;
+                          const alreadyCertified = (certExam.latest_score || 0) >= 80;
+                          return (
+                            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-white p-3 text-xs">
+                              <div>
+                                <div className="font-bold text-slate-900">
+                                  Next Certification: {certExam.title}
+                                </div>
+                                <div className="text-slate-600">
+                                  {alreadyCertified
+                                    ? `Certified with ${certExam.latest_score}%!`
+                                    : 'Score 80%+ on this exam to earn your Official Certificate & Achievement Badge.'}
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setActiveModule(null);
+                                  handleStartAssessment(certExam);
+                                }}
+                                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 font-semibold text-white hover:bg-blue-700"
+                              >
+                                <Trophy className="h-3.5 w-3.5" />
+                                {alreadyCertified ? 'Retake Cert Exam' : 'Take Certification (80% Pass) →'}
+                              </button>
+                            </div>
+                          );
+                        })()}
                       </div>
                     )}
 
@@ -1438,24 +1518,40 @@ export default function EmployeeLearningPage() {
                             style={{ width: `${mod.progress_percent || 0}%` }}
                           />
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => openModuleStudio(mod)}
-                          className={`flex w-full items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold transition ${
-                            mod.isGap
-                              ? 'bg-amber-600 text-white hover:bg-amber-700'
-                              : mod.status === 'COMPLETED'
-                              ? 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
-                              : 'bg-blue-600 text-white hover:bg-blue-700'
-                          }`}
-                        >
-                          <Play className="h-3.5 w-3.5" />
-                          {mod.status === 'COMPLETED'
-                            ? 'Review'
-                            : mod.isGap
-                            ? 'Fix Gap →'
-                            : 'Start Course'}
-                        </button>
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            onClick={() => openModuleStudio(mod)}
+                            className={`flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold transition ${
+                              mod.isGap
+                                ? 'bg-amber-600 text-white hover:bg-amber-700'
+                                : mod.status === 'COMPLETED'
+                                ? 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
+                                : 'bg-blue-600 text-white hover:bg-blue-700'
+                            }`}
+                          >
+                            <Play className="h-3.5 w-3.5" />
+                            {mod.status === 'COMPLETED'
+                              ? 'Review Course'
+                              : mod.isGap
+                              ? 'Fix Gap →'
+                              : 'Start Course'}
+                          </button>
+                          {mod.status === 'COMPLETED' && mod.certExam && (
+                            <button
+                              type="button"
+                              onClick={() => handleStartAssessment(mod.certExam)}
+                              className={`inline-flex items-center justify-center gap-1 rounded-xl px-3 py-2 text-xs font-semibold transition ${
+                                mod.certEarned
+                                  ? 'border border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100'
+                                  : 'bg-emerald-600 text-white hover:bg-emerald-700'
+                              }`}
+                            >
+                              <Trophy className="h-3.5 w-3.5" />
+                              {mod.certEarned ? 'Certified' : 'Get Cert (80%)'}
+                            </button>
+                          )}
+                        </div>
                       </div>
                     </div>
                   ))}
@@ -1492,22 +1588,47 @@ export default function EmployeeLearningPage() {
                         </div>
                       </div>
 
-                      <div className="flex flex-wrap gap-2 border-t border-slate-100 bg-slate-50 px-5 py-3">
+                    <div className="flex flex-wrap gap-2 border-t border-slate-100 bg-slate-50 px-5 py-3">
                         <button
                           type="button"
                           onClick={() => handleStartAssessment(item)}
                           className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700"
                         >
                           <Play className="h-3.5 w-3.5" />
-                          {item.attempts_count > 0 ? 'Retake' : 'Start Exam'}
+                          {item.attempts_count > 0 ? 'Retake' : 'Start Exam (80% Pass)'}
                         </button>
+                        {(item.latest_score || 0) >= 80 && item.latest_attempt_id && (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              try {
+                                const rev = await fetchAttemptReview(item.latest_attempt_id);
+                                setCertificateData({
+                                  title: rev.assessment_title,
+                                  score: rev.total_score,
+                                  recipient: rev.recipient_name,
+                                  organization: rev.organization_name,
+                                  certificateId:
+                                    rev.certificate_id ||
+                                    `VLM-${String(item.latest_attempt_id).slice(0, 8).toUpperCase()}`,
+                                  issuedAt: rev.submitted_at,
+                                });
+                              } catch (err) {
+                                setError(extractApiError(err));
+                              }
+                            }}
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-4 py-2 text-xs font-bold text-white hover:bg-amber-600"
+                          >
+                            <Award className="h-3.5 w-3.5" />
+                            Certificate
+                          </button>
+                        )}
                         {item.latest_attempt_id && (
                           <button
                             type="button"
                             onClick={() => handleOpenLastReview(item.latest_attempt_id)}
                             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100"
                           >
-                            <Award className="h-3.5 w-3.5 text-blue-600" />
                             Review Answers
                           </button>
                         )}
@@ -1518,6 +1639,81 @@ export default function EmployeeLearningPage() {
               )}
             </>
           )
+        )}
+
+        {/* OFFICIAL PRINTABLE CERTIFICATE MODAL (80%+ PASS) */}
+        {certificateData && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4">
+            <div className="w-full max-w-2xl rounded-2xl border-4 border-amber-300 bg-white p-8 shadow-2xl space-y-6">
+              <div className="flex items-start justify-between gap-4 border-b border-slate-200 pb-4">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-amber-50 border border-amber-200 text-amber-600">
+                    <Award className="h-7 w-7" />
+                  </div>
+                  <div>
+                    <div className="text-xs font-bold uppercase tracking-widest text-amber-700">
+                      Velmiq Certified Achievement
+                    </div>
+                    <h2 className="text-xl font-extrabold text-slate-900">
+                      Certificate of AI Competency
+                    </h2>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setCertificateData(null)}
+                  className="rounded-lg border border-slate-200 px-3 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                >
+                  Close
+                </button>
+              </div>
+
+              <div className="space-y-3 text-center py-4">
+                <div className="text-xs uppercase tracking-widest text-slate-500">
+                  Proudly Awarded To
+                </div>
+                <div className="text-3xl font-extrabold text-slate-900">
+                  {certificateData.recipient}
+                </div>
+                <div className="text-sm font-medium text-slate-600">
+                  {certificateData.organization}
+                </div>
+                <div className="pt-2 text-xs text-slate-500">
+                  For successfully mastering &amp; passing with 80%+ proficiency:
+                </div>
+                <div className="text-lg font-bold text-blue-700">
+                  {certificateData.title}
+                </div>
+                <div className="pt-2 inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-4 py-1 text-xs font-bold text-emerald-700">
+                  <CheckCircle2 className="h-4 w-4" />
+                  Verified Score: {certificateData.score}% • Velmiq Certified Badge Unlocked
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-4 border-t border-slate-200 pt-4 text-xs text-slate-500">
+                <div>
+                  Certificate ID:{' '}
+                  <span className="font-mono font-bold text-slate-800">
+                    {certificateData.certificateId}
+                  </span>
+                </div>
+                <div>
+                  Issued:{' '}
+                  {certificateData.issuedAt
+                    ? new Date(certificateData.issuedAt).toLocaleDateString()
+                    : new Date().toLocaleDateString()}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 font-semibold text-white hover:bg-slate-800"
+                >
+                  <Printer className="h-3.5 w-3.5" />
+                  Print / Save PDF
+                </button>
+              </div>
+            </div>
+          </div>
         )}
       </div>
     </EmployeeShell>

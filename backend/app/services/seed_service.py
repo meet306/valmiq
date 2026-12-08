@@ -147,9 +147,13 @@ def seed_organization_curriculum(
                     .limit(1)
                 )
             )
-            if existing_a.cover_image_url != spec["cover_image_url"]:
+            if (
+                existing_a.cover_image_url != spec["cover_image_url"]
+                or existing_a.passing_score != spec["passing_score"]
+            ):
                 existing_a.cover_image_url = spec["cover_image_url"]
                 existing_a.description = spec["description"]
+                existing_a.passing_score = spec["passing_score"]
                 db.commit()
 
             # If unattempted, safely upgrade questions to our interactive typing/multi-select set.

@@ -54,12 +54,12 @@ export default function EmployeeOverviewPage() {
   const modByComp = Object.fromEntries((modules || []).map((m) => [m.competency_key, m]));
   const competencies = data?.competencies || [];
 
-  // A skill is mastered if >=75% on assessed diagnostic OR its course + mastery test is completed.
+  // A skill is mastered if >=80% on assessed diagnostic OR its course + mastery test is completed.
   const skillStates = competencies.map((c) => {
     const mod = modByComp[c.key];
     const courseDone = mod?.status === 'COMPLETED';
-    const scoreStrong = c.assessed && (c.score || 0) >= 75;
-    const isGap = c.assessed && (c.score || 0) < 75 && !courseDone;
+    const scoreStrong = c.assessed && (c.score || 0) >= 80;
+    const isGap = c.assessed && (c.score || 0) < 80 && !courseDone;
     return {
       ...c,
       mod,

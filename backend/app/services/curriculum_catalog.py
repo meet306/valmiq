@@ -1855,7 +1855,7 @@ def build_curriculum_assessments() -> list[dict[str, Any]]:
             "difficulty": "INTERMEDIATE",
             "estimated_minutes": 15,
             "cover_image_url": "/media/photos/privacy_security.jpg",
-            "passing_score": 75.0,
+            "passing_score": 80.0,
             "questions": security_10,
         },
         {
@@ -1868,7 +1868,7 @@ def build_curriculum_assessments() -> list[dict[str, Any]]:
             "difficulty": "INTERMEDIATE",
             "estimated_minutes": 15,
             "cover_image_url": "/media/photos/prompt_engineering.jpg",
-            "passing_score": 75.0,
+            "passing_score": 80.0,
             "questions": prompt_10,
         },
         {
@@ -1881,7 +1881,7 @@ def build_curriculum_assessments() -> list[dict[str, Any]]:
             "difficulty": "INTERMEDIATE",
             "estimated_minutes": 12,
             "cover_image_url": "/media/photos/critical_verification.jpg",
-            "passing_score": 75.0,
+            "passing_score": 80.0,
             "questions": rag_8,
         },
         {
@@ -1894,7 +1894,7 @@ def build_curriculum_assessments() -> list[dict[str, Any]]:
             "difficulty": "ADVANCED",
             "estimated_minutes": 15,
             "cover_image_url": "/media/photos/workflow_automation.jpg",
-            "passing_score": 75.0,
+            "passing_score": 80.0,
             "questions": agentic_8,
         },
         {
@@ -1906,7 +1906,7 @@ def build_curriculum_assessments() -> list[dict[str, Any]]:
             "difficulty": "INTERMEDIATE",
             "estimated_minutes": 12,
             "cover_image_url": "/media/photos/data_literacy.jpg",
-            "passing_score": 75.0,
+            "passing_score": 80.0,
             "questions": data_8,
         },
         {
@@ -1918,7 +1918,7 @@ def build_curriculum_assessments() -> list[dict[str, Any]]:
             "difficulty": "STANDARD",
             "estimated_minutes": 12,
             "cover_image_url": "/media/photos/ai_ethics_safety.jpg",
-            "passing_score": 75.0,
+            "passing_score": 80.0,
             "questions": governance_8,
         },
         {
@@ -1930,7 +1930,7 @@ def build_curriculum_assessments() -> list[dict[str, Any]]:
             "difficulty": "FOUNDATION",
             "estimated_minutes": 12,
             "cover_image_url": "/media/photos/domain_application.jpg",
-            "passing_score": 75.0,
+            "passing_score": 80.0,
             "questions": workplace_8,
         },
     ]

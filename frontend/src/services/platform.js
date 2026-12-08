@@ -219,7 +219,8 @@ export async function completeMyModuleLesson(assignmentId, lessonId) {
 }
 
 export async function submitMyModuleQuiz(assignmentId, payload) {
-  const { data } = await api.post(`/api/learning/my-modules/${assignmentId}/quiz`, payload);
+  const body = Array.isArray(payload) ? { answers: payload } : payload;
+  const { data } = await api.post(`/api/learning/my-modules/${assignmentId}/quiz`, body);
   return data;
 }
 

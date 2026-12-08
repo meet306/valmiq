@@ -23,6 +23,7 @@ from app.models import (
     GameAttempt,
     LearningRecommendation,
     ModuleAssignment,
+    Organization,
     TrainingModule,
     User,
     UserRole,
@@ -118,10 +119,10 @@ BADGE_CATALOG: tuple[BadgeDefinition, ...] = (
     ),
     BadgeDefinition(
         "high_competency_85",
-        "AI Proficiency Distinction",
-        "Scored 85% or higher on an assessment.",
+        "Velmiq Certified (80%+)",
+        "Passed an AI Certification or Diagnostic Exam with 80% or higher.",
         "GOLD",
-        "Achieve 85%+ overall score on an assessment",
+        "Score 80%+ on any certification or readiness exam",
     ),
     BadgeDefinition(
         "first_module",
@@ -1254,9 +1255,9 @@ def submit_assessment_attempt(
         occurred_at=now,
     )
 
-    # Generate data-driven recommendations for competencies below 75% and resolve those >= 75%.
+    # Generate data-driven recommendations for competencies below 80% and resolve those >= 80%.
     for comp_key, comp_score in cumulative_comp_scores.items():
-        if comp_score < 75.0:
+        if comp_score < 80.0:
             existing_rec = db.scalar(
                 select(LearningRecommendation).where(
                     LearningRecommendation.organization_id == user.organization_id,
@@ -1336,14 +1337,14 @@ def submit_assessment_attempt(
         description="Submitted your first AI skills assessment.",
         occurred_at=now,
     )
-    if attempt_total_score >= 85.0:
+    if attempt_total_score >= 80.0:
         _unlock_badge_if_missing(
             db,
             org_id=user.organization_id,
             user_id=user.id,
             badge_key="high_competency_85",
-            badge_name="AI Proficiency Distinction",
-            description="Scored 85% or higher on an assessment.",
+            badge_name="Velmiq Certified (80%+)",
+            description="Passed an AI Certification or Diagnostic Exam with 80% or higher.",
             occurred_at=now,
         )
 
@@ -1816,13 +1817,22 @@ def get_assessment_attempt_review(
             }
         )
 
+    org = db.scalar(
+        select(Organization).where(Organization.id == user.organization_id)
+    )
+    score_val = float(attempt.total_score or 0.0)
+    cert_earned = score_val >= 80.0 and score_val >= float(attempt.assessment.passing_score or 80.0)
     return {
         "attempt_id": attempt.id,
         "status": attempt.status,
         "assessment_id": attempt.assessment_id,
         "assessment_title": attempt.assessment.title,
         "passing_score": attempt.assessment.passing_score,
-        "passed": (attempt.total_score or 0.0) >= attempt.assessment.passing_score,
+        "passed": score_val >= attempt.assessment.passing_score,
+        "certificate_earned": cert_earned,
+        "certificate_id": f"VLM-{str(attempt.id)[:8].upper()}" if cert_earned else None,
+        "recipient_name": user.full_name,
+        "organization_name": org.name if org else "Velmiq",
         "attempt_number": attempt.attempt_number,
         "total_score": attempt.total_score,
         "competency_scores": attempt.competency_scores_json or {},

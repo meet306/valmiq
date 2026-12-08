@@ -697,6 +697,73 @@ def test_curriculum_seeder_module_quiz_review_and_leaderboard(analytics_env) -> 
         assert sec_review["is_correct"] is False
         assert sec_review["feedback"]["forbidden_hits"]
         assert submit_res.json()["question_reviews"][0]["explanation"]
+        assert "certificate_earned" in submit_res.json()
+
+        # Pass a Certification Exam at 80%+ -> unlocks Certificate & Achievement Badge.
+        sec_cert = next(
+            a
+            for a in assess_res.json()
+            if a["category"] == "SECURITY_GOVERNANCE"
+        )
+        assert sec_cert["passing_score"] == 80.0
+        from app.models import AssessmentQuestion
+
+        import uuid as _uuid
+
+        db_q = session_local()
+        cert_qs = list(
+            db_q.scalars(
+                select(AssessmentQuestion)
+                .where(
+                    AssessmentQuestion.assessment_id == _uuid.UUID(sec_cert["assessment_id"])
+                )
+                .order_by(AssessmentQuestion.order_index)
+            ).all()
+        )
+        cert_payload = []
+        for q_obj in cert_qs:
+            if q_obj.question_type == "typing":
+                cert_payload.append(
+                    {
+                        "question_id": str(q_obj.id),
+                        "text_answer": (q_obj.metadata_json or {}).get("sample_answer", ""),
+                    }
+                )
+            elif q_obj.question_type == "multi_select":
+                cert_payload.append(
+                    {
+                        "question_id": str(q_obj.id),
+                        "selected_indices": (q_obj.metadata_json or {}).get("correct_indices", [0]),
+                    }
+                )
+            else:
+                cert_payload.append(
+                    {
+                        "question_id": str(q_obj.id),
+                        "selected_option_index": q_obj.correct_option_index,
+                    }
+                )
+        db_q.close()
+
+        cert_start = client.post(
+            f"/api/learning/assessments/{sec_cert['assessment_id']}/start",
+            headers={"X-CSRF-Token": csrf},
+        )
+        assert cert_start.status_code == 201
+        cert_submit = client.post(
+            f"/api/learning/attempts/{cert_start.json()['attempt_id']}/submit",
+            headers={"X-CSRF-Token": csrf},
+            json={"answers": cert_payload},
+        )
+        assert cert_submit.status_code == 200
+        assert cert_submit.json()["total_score"] >= 80.0
+        assert cert_submit.json()["certificate_earned"] is True
+        assert cert_submit.json()["certificate_id"].startswith("VLM-")
+        gam_after = client.get("/api/analytics/employee/me").json()["gamification"]
+        assert any(
+            b["badge_key"] == "high_competency_85" and b["unlocked"]
+            for b in gam_after["badge_catalog"]
+        )
 
 
 def test_superadmin_platform_reset_security_and_clean_wipe(analytics_env) -> None:
