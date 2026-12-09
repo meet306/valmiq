@@ -7,7 +7,10 @@ import LoginPage from './pages/auth/LoginPage';
 import ResetPasswordPage from './pages/auth/ResetPasswordPage';
 import LandingPage from './pages/public/LandingPage';
 import EmployeeArenaPage from './pages/employee/EmployeeArenaPage';
-import EmployeeLearningPage from './pages/employee/EmployeeLearningPage';
+import EmployeeAssessmentsPage from './pages/employee/EmployeeAssessmentsPage';
+import EmployeeCertificatesPage from './pages/employee/EmployeeCertificatesPage';
+import EmployeeCoursesPage from './pages/employee/EmployeeCoursesPage';
+import EmployeeLeaderboardPage from './pages/employee/EmployeeLeaderboardPage';
 import EmployeeOverviewPage from './pages/employee/EmployeeOverviewPage';
 import EmployeeProfilePage from './pages/employee/EmployeeProfilePage';
 import AddEmployeePage from './pages/organization-admin/AddEmployeePage';
@@ -400,10 +403,34 @@ export default function App() {
           }
         />
         <Route
+          path="/employee/assessments"
+          element={
+            <ProtectedRoute allowedRoles={['EMPLOYEE']}>
+              <EmployeeAssessmentsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/employee/courses"
+          element={
+            <ProtectedRoute allowedRoles={['EMPLOYEE']}>
+              <EmployeeCoursesPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
           path="/employee/learning"
           element={
             <ProtectedRoute allowedRoles={['EMPLOYEE']}>
-              <EmployeeLearningPage />
+              <Navigate to="/employee/courses" replace />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/employee/certificates"
+          element={
+            <ProtectedRoute allowedRoles={['EMPLOYEE']}>
+              <EmployeeCertificatesPage />
             </ProtectedRoute>
           }
         />
@@ -412,6 +439,14 @@ export default function App() {
           element={
             <ProtectedRoute allowedRoles={['EMPLOYEE']}>
               <EmployeeArenaPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/employee/leaderboard"
+          element={
+            <ProtectedRoute allowedRoles={['EMPLOYEE']}>
+              <EmployeeLeaderboardPage />
             </ProtectedRoute>
           }
         />
