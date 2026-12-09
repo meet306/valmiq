@@ -5,6 +5,7 @@ import AcceptInvitationPage from './pages/auth/AcceptInvitationPage';
 import ForgotPasswordPage from './pages/auth/ForgotPasswordPage';
 import LoginPage from './pages/auth/LoginPage';
 import ResetPasswordPage from './pages/auth/ResetPasswordPage';
+import LandingPage from './pages/public/LandingPage';
 import EmployeeArenaPage from './pages/employee/EmployeeArenaPage';
 import EmployeeLearningPage from './pages/employee/EmployeeLearningPage';
 import EmployeeOverviewPage from './pages/employee/EmployeeOverviewPage';
@@ -42,7 +43,7 @@ function RootRedirect() {
   }
   return (
     <Navigate
-      to={user ? getDashboardPathForRole(user.role) : '/login'}
+      to={user ? getDashboardPathForRole(user.role) : '/'}
       replace
     />
   );
@@ -52,7 +53,7 @@ export default function App() {
   return (
     <AuthProvider>
       <Routes>
-        <Route path="/" element={<RootRedirect />} />
+        <Route path="/" element={<LandingPage />} />
 
         {/* Public Auth Routes */}
         <Route path="/login" element={<LoginPage />} />
