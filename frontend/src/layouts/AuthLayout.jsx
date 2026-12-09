@@ -1,5 +1,6 @@
-import { ArrowLeft, ShieldCheck } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import VelmiqLogo from '../components/VelmiqLogo';
 
 export default function AuthLayout({ title, subtitle, children }) {
   return (
@@ -11,16 +12,11 @@ export default function AuthLayout({ title, subtitle, children }) {
             className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 transition hover:text-blue-600"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
-            Back to Velmiq Overview
+            Back to Home
           </Link>
         </div>
-        <Link to="/" className="flex items-center justify-center gap-2">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-600 text-white">
-            <ShieldCheck className="h-5 w-5" />
-          </div>
-          <span className="text-xl font-bold tracking-tight text-slate-900">
-            Velmiq
-          </span>
+        <Link to="/" className="flex items-center justify-center">
+          <VelmiqLogo size={36} />
         </Link>
         <h1 className="mt-5 text-center text-2xl font-semibold text-slate-900">
           {title}

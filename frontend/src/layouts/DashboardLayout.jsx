@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
-import { ChevronRight, LogOut, Menu, ShieldCheck, X } from 'lucide-react';
+import { ChevronRight, LogOut, Menu, X } from 'lucide-react';
+import VelmiqLogo from '../components/VelmiqLogo';
 import { useAuth } from '../context/AuthContext';
 
 export default function DashboardLayout({
@@ -46,16 +47,11 @@ export default function DashboardLayout({
 
   const sidebarContent = (
     <div className="flex h-full flex-col bg-white">
-      <div className="flex h-16 items-center gap-2.5 border-b border-slate-200 px-5">
-        <div className="flex h-8 w-8 items-center justify-center rounded-md bg-blue-600 text-white">
-          <ShieldCheck className="h-4 w-4" />
-        </div>
-        <div className="min-w-0">
-          <div className="text-base font-bold text-slate-900">Velmiq</div>
-          <div className="truncate text-xs text-slate-500">
-            {user?.organization?.name || 'Platform Console'}
-          </div>
-        </div>
+      <div className="flex h-16 items-center border-b border-slate-200 px-5">
+        <VelmiqLogo
+          size={32}
+          subtitle={user?.organization?.name || 'Platform Console'}
+        />
       </div>
 
       {renderNavLinks()}

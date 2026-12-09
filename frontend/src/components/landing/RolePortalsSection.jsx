@@ -1,53 +1,50 @@
 import { useState } from 'react';
-import { BarChart3, CheckCircle2, GraduationCap, Shield } from 'lucide-react';
+import { Check } from 'lucide-react';
 
 const ROLES = [
   {
     id: 'employee',
-    label: 'Employee Learner',
-    icon: GraduationCap,
-    headline: 'A crystal-clear path from diagnostic gap to certified AI fluency.',
+    label: 'For Employees',
+    headline: 'A clear, guided path—no guessing what to do next.',
     summary:
-      'No confusing menus or empty dashboards. New employees immediately know their exact next step—from the 18-minute Baseline Diagnostic to curated YouTube video courses and the employees-only Skill Arena.',
+      'Every learner opens Velmiq and immediately sees their next step: take the 18-minute baseline check, watch short YouTube lessons for skills under 80%, pass the skill test, and earn certificates.',
     photo: '/media/photos/learner_workspace_editorial.jpg',
-    photoCaption: 'Distraction-free learning studio with real video briefings & hands-on typing checks',
+    photoCaption: 'Clean study workspace with video briefings and practical checklists',
     highlights: [
-      'Guided 3-Step Home: Baseline -> Priority Video Courses -> Certification',
-      'Curated YouTube briefings paired with live prompt & PII-redaction typing tests',
-      'Verified 80%+ printable certificates (VLM-ID) & Gold Achievement Badges',
-      'Employees-only XP leaderboard & 2-minute daily Skill Arena challenges',
+      'Simple 3-step home page showing exactly what to do next',
+      'Short YouTube lessons paired with real writing & safety tests',
+      'Printable certificates and badges once you score 80% or higher',
+      'Friendly team leaderboard and 2-minute practice games in Skill Arena',
     ],
   },
   {
     id: 'org_admin',
-    label: 'Org Admin & L&D Leaders',
-    icon: BarChart3,
-    headline: 'Prove pre- vs. post-training ROI across every team and department.',
+    label: 'For Managers & HR',
+    headline: 'See real team skill progress before and after training.',
     summary:
-      'Track true readiness instead of click-through attendance. See assessed score coverage vs. unassessed employees, inspect 8-skill department heatmaps, and delegate scoped Sub Admin permissions cleanly.',
+      'Stop tracking who merely clicked "Next" on slides. Managers see real skill scores by department, assign courses, and compare pre-training vs. post-training improvement.',
     photo: '/media/photos/hero_team_editorial.jpg',
-    photoCaption: 'Executive & department skill intelligence with CSV/JSON exports',
+    photoCaption: 'Department readiness charts and before/after score reports',
     highlights: [
-      'True Assessed Velmiq Score cleanly separated from unassessed headcount',
-      'Pre- vs. Post-Training ROI deltas per employee and department',
-      'One-click 8-skill curriculum seeding + custom assessment & course authoring',
-      'Granular Sub Admin delegation without privilege escalation risks',
+      'Live average scores across your entire organization and departments',
+      'Clear before-and-after training growth reports',
+      'All 8 starter courses ready in one click, plus custom course builder',
+      'Invite staff by email and delegate selected admin tools to team leads',
     ],
   },
   {
     id: 'superadmin',
-    label: 'Platform Superadmin',
-    icon: Shield,
-    headline: 'Enterprise multi-tenant isolation enforced right inside PostgreSQL.',
+    label: 'For Platform Owners',
+    headline: 'Keep every company completely private and secure.',
     summary:
-      'Provision isolated organizations with auto-seeded curricula and verified 24-hour onboarding emails in one atomic flow, backed by immutable audit logs and PostgreSQL FORCE Row-Level Security.',
+      'Set up new company workspaces in seconds with strict data separation, automatic email invites, and full activity logs across the platform.',
     photo: '/media/photos/privacy_security.jpg',
-    photoCaption: 'Strict tenant isolation, Argon2id credentials & full security audit logs',
+    photoCaption: 'Strong database privacy keeping each company separate',
     highlights: [
-      'Atomic organization onboarding + auto-seeded 8-course & 8-exam library',
-      'PostgreSQL ENABLE + FORCE ROW LEVEL SECURITY across all 23 tenant tables',
-      'HttpOnly cookie sessions, double-submit CSRF tokens & Brevo HTTPS invites',
-      'Platform-wide activity audit trails & verified multi-factor reset controls',
+      'Create new organizations with starter courses ready automatically',
+      'Company records stay strictly separated inside PostgreSQL',
+      'Safe password storage and 24-hour single-use invite links',
+      'Full activity logs for every login, invite, and setting change',
     ],
   },
 ];
@@ -59,35 +56,33 @@ export default function RolePortalsSection() {
   return (
     <section
       id="roles"
-      className="reveal-section border-y border-slate-200/80 bg-white py-16 sm:py-24"
+      className="reveal-section border-y border-slate-200 bg-white py-16 sm:py-24"
     >
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+      <div className="w-full px-5 sm:px-8 lg:px-12 xl:px-16">
         <div className="flex flex-col justify-between gap-6 md:flex-row md:items-end">
           <div className="max-w-2xl">
-            <span className="text-xs font-bold uppercase tracking-wider text-blue-600">
-              Multi-Role Architecture
-            </span>
+            <div className="text-xs font-bold uppercase tracking-wider text-blue-600">
+              Built For Everyone
+            </div>
             <h2 className="mt-2 text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">
-              Built for employees, L&amp;D managers, and platform security.
+              Tailored views for learners, managers, and admins.
             </h2>
           </div>
 
           <div className="inline-flex flex-wrap gap-1.5 rounded-xl border border-slate-200 bg-slate-100 p-1">
             {ROLES.map((role) => {
-              const Icon = role.icon;
               const isSelected = role.id === active.id;
               return (
                 <button
                   key={role.id}
                   type="button"
                   onClick={() => setSelected(role.id)}
-                  className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition-all ${
+                  className={`rounded-lg px-4 py-2 text-xs font-semibold transition-all ${
                     isSelected
                       ? 'bg-white text-slate-900 shadow-sm'
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  <Icon className="h-4 w-4 text-blue-600" />
                   {role.label}
                 </button>
               );
@@ -97,7 +92,7 @@ export default function RolePortalsSection() {
 
         <div
           key={active.id}
-          className="animate-fade-up mt-10 grid grid-cols-1 items-center gap-8 rounded-2xl border border-slate-200 bg-slate-50/70 p-6 sm:p-8 lg:grid-cols-12"
+          className="animate-fade-up mt-10 grid grid-cols-1 items-center gap-10 rounded-2xl border border-slate-200 bg-slate-50/80 p-6 sm:p-10 lg:grid-cols-12"
         >
           <div className="space-y-5 lg:col-span-6">
             <h3 className="text-2xl font-extrabold tracking-tight text-slate-900">
@@ -109,7 +104,7 @@ export default function RolePortalsSection() {
             <ul className="space-y-3 pt-1">
               {active.highlights.map((pt) => (
                 <li key={pt} className="flex items-start gap-2.5 text-sm text-slate-700">
-                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
                   <span>{pt}</span>
                 </li>
               ))}
