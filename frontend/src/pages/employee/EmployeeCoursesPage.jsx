@@ -1,15 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
+  ArrowLeft,
+  ArrowRight,
+  BookOpen,
+  Check,
   CheckCircle2,
   CheckSquare,
   Clock,
+  Copy,
   FileText,
   Keyboard,
+  Lightbulb,
+  ListChecks,
   Play,
   PlayCircle,
   Square,
   Trophy,
+  XCircle,
   Zap,
 } from 'lucide-react';
 import AlertBanner from '../../components/AlertBanner';
@@ -19,6 +27,7 @@ import {
   RubricFeedbackBlock,
   findMatchingCertExam,
 } from '../../components/employee/QuestionWidgets';
+import { COURSE_CURRICULUM_EXTRAS } from '../../data/courseCurriculumData';
 import { extractApiError } from '../../services/api';
 import {
   completeMyModuleLesson,
@@ -47,9 +56,19 @@ export default function EmployeeCoursesPage() {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
-  // Course Studio State
+  // Active Course Studio state
   const [activeModule, setActiveModule] = useState(null);
-  const [activeLessonId, setActiveLessonId] = useState('');
+  // Step keys: 'video' | 'reading' | 'lab' | 'checklist' | 'quiz'
+  const [activeStep, setActiveStep] = useState('video');
+
+  // Interactive Lab & Checklist UI state (per open course)
+  const [casePickedIdx, setCasePickedIdx] = useState(null);
+  const [caseChecked, setCaseChecked] = useState(false);
+  const [labCompletedMap, setLabCompletedMap] = useState({});
+  const [checkedChecklistItems, setCheckedChecklistItems] = useState({});
+  const [copiedTemplate, setCopiedTemplate] = useState(false);
+
+  // Quiz state
   const [quizAnswers, setQuizAnswers] = useState({});
   const [quizResult, setQuizResult] = useState(null);
   const [quizInlineError, setQuizInlineError] = useState('');
@@ -84,6 +103,10 @@ export default function EmployeeCoursesPage() {
       setQuizResult(null);
       setQuizInlineError('');
       setQuizAnswers({});
+      setCasePickedIdx(null);
+      setCaseChecked(false);
+      setCheckedChecklistItems({});
+      setCopiedTemplate(false);
 
       if (mod.status === 'ASSIGNED') {
         try {
@@ -94,13 +117,17 @@ export default function EmployeeCoursesPage() {
         }
       }
       setActiveModule(mod);
-      if (mod.lessons?.length > 0) {
-        const nextLesson =
-          mod.lessons.find((l) => !(mod.completed_lesson_ids || []).includes(l.id)) ||
-          mod.lessons[0];
-        setActiveLessonId(nextLesson.id);
+
+      const doneIds = mod.completed_lesson_ids || [];
+      const key = mod.competency_key;
+      if (!doneIds.includes(`${key}_video`)) {
+        setActiveStep('video');
+      } else if (!doneIds.includes(`${key}_playbook`)) {
+        setActiveStep('reading');
+      } else if (!doneIds.includes(`${key}_checklist`)) {
+        setActiveStep('checklist');
       } else {
-        setActiveLessonId('__quiz__');
+        setActiveStep('quiz');
       }
     },
     [loadData]
@@ -119,32 +146,39 @@ export default function EmployeeCoursesPage() {
     });
   }, [loadData, searchParams, setSearchParams, openModuleStudio]);
 
-  const handleCompleteLesson = async (lessonId) => {
+  const markBackendLessonDone = async (lessonId, nextStepKey) => {
     if (!activeModule) return;
+    const doneIds = activeModule.completed_lesson_ids || [];
+    if (doneIds.includes(lessonId)) {
+      setActiveStep(nextStepKey);
+      return;
+    }
+
     setSavingAction(true);
     setError('');
     try {
-      const updatedRes = await completeMyModuleLesson(activeModule.assignment_id, lessonId);
+      await completeMyModuleLesson(activeModule.assignment_id, lessonId);
       const refreshed = await loadData();
       const updatedMod = refreshed?.modList?.find(
         (m) => m.assignment_id === activeModule.assignment_id
       );
       if (updatedMod) setActiveModule(updatedMod);
-
-      setSuccess('Step completed (+15 XP)! Moving to the next step.');
-      const lessons = activeModule.lessons || [];
-      const curIdx = lessons.findIndex((l) => l.id === lessonId);
-      if (curIdx >= 0 && curIdx + 1 < lessons.length) {
-        setActiveLessonId(lessons[curIdx + 1].id);
-      } else if (activeModule.quiz_questions?.length > 0) {
-        setActiveLessonId('__quiz__');
-      } else if (updatedRes.status === 'COMPLETED') {
-        setSuccess(`Completed "${activeModule.title}" (+${activeModule.xp_reward} XP)!`);
-      }
+      setSuccess('Step completed (+15 XP)! Continuing to next section.');
+      setActiveStep(nextStepKey);
     } catch (err) {
       setError(extractApiError(err));
     } finally {
       setSavingAction(false);
+    }
+  };
+
+  const handleCopyTemplate = async (text) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedTemplate(true);
+      setTimeout(() => setCopiedTemplate(false), 2000);
+    } catch {
+      setCopiedTemplate(false);
     }
   };
 
@@ -167,7 +201,7 @@ export default function EmployeeCoursesPage() {
     const unanswered = qs.filter((q) => !isQuizQAnswered(q));
     if (unanswered.length > 0) {
       setQuizInlineError(
-        `Please complete all ${qs.length} questions (check minimum length for typed answers) before submitting.`
+        `Please complete all ${qs.length} questions (check minimum length on typed answers) before submitting.`
       );
       quizTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       return;
@@ -200,7 +234,7 @@ export default function EmployeeCoursesPage() {
         );
       } else {
         setQuizInlineError(
-          `Scored ${res.score}% (need 60%+ to pass). Review feedback below and try again.`
+          `Scored ${res.score}% (need 60%+ to pass). Review the hints below and try again.`
         );
       }
       const refreshed = await loadData();
@@ -254,6 +288,739 @@ export default function EmployeeCoursesPage() {
     return true;
   });
 
+  // Render active course curriculum details
+  const renderCourseStudio = () => {
+    const key = activeModule.competency_key;
+    const extras = COURSE_CURRICULUM_EXTRAS[key] || {};
+    const lessons = activeModule.lessons || [];
+    const doneIds = activeModule.completed_lesson_ids || [];
+
+    const videoLesson =
+      lessons.find((l) => l.type === 'video' || l.id.endsWith('_video')) || lessons[0];
+    const playbookLesson =
+      lessons.find((l) => l.id.endsWith('_playbook')) || lessons[1];
+    const checklistLesson =
+      lessons.find((l) => l.id.endsWith('_checklist')) || lessons[2];
+
+    const videoDone = videoLesson ? doneIds.includes(videoLesson.id) : false;
+    const readingDone = playbookLesson ? doneIds.includes(playbookLesson.id) : false;
+    const labDone = Boolean(labCompletedMap[activeModule.assignment_id]) || activeModule.status === 'COMPLETED';
+    const checklistDone = checklistLesson ? doneIds.includes(checklistLesson.id) : false;
+    const quizDone = activeModule.status === 'COMPLETED';
+
+    const syllabusSections = [
+      {
+        group: 'Section 1 · Watch',
+        items: [
+          {
+            id: 'video',
+            num: '1',
+            title: 'Video Briefing',
+            meta: '~10 min · YouTube',
+            icon: PlayCircle,
+            done: videoDone,
+          },
+        ],
+      },
+      {
+        group: 'Section 2 · Read & Practice',
+        items: [
+          {
+            id: 'reading',
+            num: '2',
+            title: 'Deep-Dive Reading Guide',
+            meta: '~5 min · Core Rules',
+            icon: BookOpen,
+            done: readingDone,
+          },
+          {
+            id: 'lab',
+            num: '3',
+            title: 'Examples & Case Study',
+            meta: '~4 min · Interactive',
+            icon: Lightbulb,
+            done: labDone,
+          },
+        ],
+      },
+      {
+        group: 'Section 3 · Apply & Test',
+        items: [
+          {
+            id: 'checklist',
+            num: '4',
+            title: 'Checklist & Template',
+            meta: '~3 min · Action Sheet',
+            icon: ListChecks,
+            done: checklistDone,
+          },
+          {
+            id: 'quiz',
+            num: '5',
+            title: `Skill Mastery Test (${activeModule.quiz_questions?.length || 4} Qs)`,
+            meta:
+              activeModule.quiz_score !== null && activeModule.quiz_score !== undefined
+                ? `Best Score: ${activeModule.quiz_score}%`
+                : 'Pass 60%+ · Typing & MCQ',
+            icon: Zap,
+            done: quizDone,
+          },
+        ],
+      },
+    ];
+
+    const checklistArr =
+      extras.checklistItems || activeModule.key_points || playbookLesson?.key_points || [];
+
+    return (
+      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        {/* Clean Studio Top Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 bg-white px-6 py-4">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 font-bold uppercase text-blue-700">
+                {key.replace(/_/g, ' ')}
+              </span>
+              <span className="font-medium text-slate-500">
+                +{activeModule.xp_reward} XP Reward
+              </span>
+            </div>
+            <h2 className="mt-1 truncate text-xl font-bold text-slate-900">
+              {activeModule.title}
+            </h2>
+          </div>
+
+          <div className="flex items-center gap-4">
+            <div className="hidden sm:block text-right">
+              <div className="text-xs font-bold text-slate-800">
+                {Math.round(activeModule.progress_percent || 0)}% Complete
+              </div>
+              <div className="mt-1 h-1.5 w-32 overflow-hidden rounded-full bg-slate-100">
+                <div
+                  className="h-full rounded-full bg-emerald-500 transition-all"
+                  style={{ width: `${activeModule.progress_percent || 0}%` }}
+                />
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setActiveModule(null)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              All Courses
+            </button>
+          </div>
+        </div>
+
+        {/* 2-Column Studio Body */}
+        <div className="grid grid-cols-1 lg:grid-cols-12">
+          {/* Left Course Curriculum Sidebar */}
+          <aside className="border-b border-slate-200 bg-slate-50/70 p-4 lg:col-span-4 lg:border-b-0 lg:border-r xl:col-span-3 space-y-5">
+            {syllabusSections.map((section) => (
+              <div key={section.group} className="space-y-1.5">
+                <div className="px-2 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  {section.group}
+                </div>
+                {section.items.map((item) => {
+                  const Icon = item.icon;
+                  const active = activeStep === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setActiveStep(item.id)}
+                      className={`flex w-full items-start gap-3 rounded-xl border p-3 text-left transition ${
+                        active
+                          ? 'border-blue-600 bg-white shadow-sm ring-1 ring-blue-100'
+                          : 'border-transparent hover:bg-white/80'
+                      }`}
+                    >
+                      <span
+                        className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-[11px] font-bold ${
+                          item.done
+                            ? 'bg-emerald-100 text-emerald-700'
+                            : active
+                            ? 'bg-blue-600 text-white'
+                            : 'bg-slate-200 text-slate-700'
+                        }`}
+                      >
+                        {item.done ? <Check className="h-3.5 w-3.5" /> : item.num}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
+                          <Icon className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                          <span className="truncate">{item.title}</span>
+                        </div>
+                        <div className="mt-0.5 text-[11px] text-slate-500">{item.meta}</div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
+          </aside>
+
+          {/* Right Active Learning Panel */}
+          <div className="p-5 sm:p-7 lg:col-span-8 xl:col-span-9">
+            {/* STEP 1: VIDEO BRIEFING */}
+            {activeStep === 'video' && (
+              <div className="animate-fade-up space-y-5">
+                <div className="border-b border-slate-100 pb-3">
+                  <div className="text-xs font-bold uppercase tracking-wider text-blue-600">
+                    Lesson 1 · Video Briefing
+                  </div>
+                  <h3 className="mt-0.5 text-lg font-bold text-slate-900">
+                    {videoLesson?.title || activeModule.title}
+                  </h3>
+                </div>
+
+                <VideoLessonPlayer
+                  lesson={videoLesson}
+                  videoUrl={videoLesson?.video_url || activeModule.video_url}
+                  highlights={extras.videoHighlights || videoLesson?.key_points || []}
+                  isCompleted={videoDone}
+                  saving={savingAction}
+                  onCompleteLesson={() =>
+                    videoLesson
+                      ? markBackendLessonDone(videoLesson.id, 'reading')
+                      : setActiveStep('reading')
+                  }
+                />
+              </div>
+            )}
+
+            {/* STEP 2: DEEP-DIVE READING GUIDE */}
+            {activeStep === 'reading' && (
+              <div className="animate-fade-up space-y-6">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4">
+                  <div>
+                    <div className="text-xs font-bold uppercase tracking-wider text-blue-600">
+                      Lesson 2 · Core Reading Guide (~5 min)
+                    </div>
+                    <h3 className="mt-0.5 text-lg font-bold text-slate-900">
+                      Essential Rules &amp; How It Works at Work
+                    </h3>
+                  </div>
+                  <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">
+                    3 Short Sections
+                  </span>
+                </div>
+
+                <div className="space-y-4">
+                  {(extras.readingSections || []).map((sec) => (
+                    <div
+                      key={sec.heading}
+                      className="rounded-xl border border-slate-200 bg-slate-50/60 p-5"
+                    >
+                      <h4 className="text-sm font-bold text-slate-900">{sec.heading}</h4>
+                      <p className="mt-2 text-sm leading-relaxed text-slate-700">{sec.body}</p>
+                    </div>
+                  ))}
+                </div>
+
+                {playbookLesson?.summary && (
+                  <div className="rounded-xl border border-blue-200 bg-blue-50/50 p-5">
+                    <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-blue-700">
+                      <FileText className="h-4 w-4" />
+                      Quick Summary Card
+                    </div>
+                    <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-slate-800">
+                      {playbookLesson.summary}
+                    </p>
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
+                  <button
+                    type="button"
+                    onClick={() => setActiveStep('video')}
+                    className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    ← Back to Video
+                  </button>
+                  <button
+                    type="button"
+                    disabled={savingAction}
+                    onClick={() =>
+                      playbookLesson
+                        ? markBackendLessonDone(playbookLesson.id, 'lab')
+                        : setActiveStep('lab')
+                    }
+                    className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-blue-700"
+                  >
+                    {readingDone
+                      ? 'Next: Examples & Case Study →'
+                      : 'Finish Reading & Continue (+15 XP) →'}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* STEP 3: BAD VS GOOD EXAMPLES + INTERACTIVE CASE STUDY */}
+            {activeStep === 'lab' && (
+              <div className="animate-fade-up space-y-6">
+                <div className="border-b border-slate-100 pb-4">
+                  <div className="text-xs font-bold uppercase tracking-wider text-blue-600">
+                    Lesson 3 · Real Examples &amp; Mini Case Study (~4 min)
+                  </div>
+                  <h3 className="mt-0.5 text-lg font-bold text-slate-900">
+                    Compare Mistakes vs. Best Practice
+                  </h3>
+                </div>
+
+                {/* Bad vs Good Comparisons */}
+                <div className="space-y-4">
+                  {(extras.comparisons || []).map((cmp) => (
+                    <div
+                      key={cmp.label}
+                      className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-3"
+                    >
+                      <div className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                        Example: {cmp.label}
+                      </div>
+                      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                        <div className="rounded-xl border border-rose-200 bg-rose-50/70 p-4 space-y-2">
+                          <div className="inline-flex items-center gap-1.5 text-xs font-bold text-rose-700">
+                            <XCircle className="h-4 w-4" />
+                            Risky Mistake
+                          </div>
+                          <div className="rounded-lg border border-rose-200 bg-white p-3 font-mono text-xs text-slate-800">
+                            {cmp.bad}
+                          </div>
+                          <p className="text-xs text-rose-900">{cmp.whyBad}</p>
+                        </div>
+
+                        <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 space-y-2">
+                          <div className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700">
+                            <CheckCircle2 className="h-4 w-4" />
+                            Safe Best Practice
+                          </div>
+                          <div className="rounded-lg border border-emerald-200 bg-white p-3 font-mono text-xs text-slate-800">
+                            {cmp.good}
+                          </div>
+                          <p className="text-xs text-emerald-900">{cmp.whyGood}</p>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Mini Case Study Quick Comprehension Check */}
+                {extras.caseStudy && (
+                  <div className="rounded-2xl border border-blue-200 bg-blue-50/40 p-5 space-y-4">
+                    <div>
+                      <span className="inline-block rounded-md bg-blue-100 px-2.5 py-0.5 text-[11px] font-bold text-blue-800">
+                        Case Study Quick Check
+                      </span>
+                      <h4 className="mt-1.5 text-base font-bold text-slate-900">
+                        {extras.caseStudy.title}
+                      </h4>
+                      <p className="mt-1 text-sm leading-relaxed text-slate-700">
+                        {extras.caseStudy.situation}
+                      </p>
+                    </div>
+
+                    <div className="space-y-2">
+                      <div className="text-xs font-bold text-slate-900">
+                        {extras.caseStudy.question}
+                      </div>
+                      {extras.caseStudy.options.map((opt, idx) => {
+                        const picked = casePickedIdx === idx;
+                        const isRight = idx === extras.caseStudy.correctIndex;
+                        let style = 'border-slate-200 bg-white hover:bg-slate-50 text-slate-800';
+                        if (caseChecked) {
+                          if (isRight) style = 'border-emerald-500 bg-emerald-50 text-emerald-900';
+                          else if (picked) style = 'border-rose-400 bg-rose-50 text-rose-900';
+                        } else if (picked) {
+                          style = 'border-blue-600 bg-blue-50 text-slate-900 ring-1 ring-blue-600';
+                        }
+                        return (
+                          <button
+                            key={idx}
+                            type="button"
+                            onClick={() => {
+                              setCasePickedIdx(idx);
+                              setCaseChecked(true);
+                              setLabCompletedMap((prev) => ({
+                                ...prev,
+                                [activeModule.assignment_id]: true,
+                              }));
+                            }}
+                            className={`flex w-full items-center justify-between rounded-xl border p-3.5 text-left text-xs font-medium transition ${style}`}
+                          >
+                            <span>{opt}</span>
+                            {caseChecked && isRight && (
+                              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {caseChecked && (
+                      <div className="rounded-xl border border-slate-200 bg-white p-3.5 text-xs text-slate-700">
+                        <strong className="text-slate-900">Takeaway: </strong>
+                        {extras.caseStudy.explanation}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
+                  <button
+                    type="button"
+                    onClick={() => setActiveStep('reading')}
+                    className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    ← Back to Reading
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLabCompletedMap((prev) => ({
+                        ...prev,
+                        [activeModule.assignment_id]: true,
+                      }));
+                      setActiveStep('checklist');
+                    }}
+                    className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-xs font-semibold text-white hover:bg-blue-700"
+                  >
+                    Next: Checklist &amp; Template →
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* STEP 4: CHECKLIST & COPY-READY TEMPLATE */}
+            {activeStep === 'checklist' && (
+              <div className="animate-fade-up space-y-6">
+                <div className="border-b border-slate-100 pb-4">
+                  <div className="text-xs font-bold uppercase tracking-wider text-blue-600">
+                    Lesson 4 · Action Checklist &amp; Reference Template (~3 min)
+                  </div>
+                  <h3 className="mt-0.5 text-lg font-bold text-slate-900">
+                    Pre-Flight Checklist Before Real Work
+                  </h3>
+                </div>
+
+                {/* Interactive Self-Checklist */}
+                <div className="space-y-2.5">
+                  {checklistArr.map((itemText, idx) => {
+                    const ckKey = `${activeModule.assignment_id}_${idx}`;
+                    const checked = Boolean(checkedChecklistItems[ckKey]);
+                    return (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() =>
+                          setCheckedChecklistItems((prev) => ({
+                            ...prev,
+                            [ckKey]: !prev[ckKey],
+                          }))
+                        }
+                        className={`flex w-full items-center gap-3 rounded-xl border p-4 text-left text-sm transition ${
+                          checked
+                            ? 'border-emerald-300 bg-emerald-50/60 text-slate-900'
+                            : 'border-slate-200 bg-slate-50/50 text-slate-700 hover:bg-white'
+                        }`}
+                      >
+                        {checked ? (
+                          <CheckSquare className="h-4 w-4 shrink-0 text-emerald-600" />
+                        ) : (
+                          <Square className="h-4 w-4 shrink-0 text-slate-400" />
+                        )}
+                        <span className="font-medium">{itemText}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Copyable Workplace Template */}
+                {extras.templateCode && (
+                  <div className="overflow-hidden rounded-xl border border-slate-200 bg-slate-900 text-slate-100">
+                    <div className="flex items-center justify-between border-b border-slate-800 px-4 py-2.5 text-xs">
+                      <span className="font-semibold text-slate-300">
+                        {extras.templateTitle || 'Copy-Ready Template'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleCopyTemplate(extras.templateCode)}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-slate-800 px-3 py-1 font-semibold text-white hover:bg-slate-700"
+                      >
+                        {copiedTemplate ? (
+                          <>
+                            <Check className="h-3.5 w-3.5 text-emerald-400" />
+                            Copied
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="h-3.5 w-3.5" />
+                            Copy Template
+                          </>
+                        )}
+                      </button>
+                    </div>
+                    <pre className="whitespace-pre-wrap p-4 font-mono text-xs leading-relaxed text-slate-200">
+                      {extras.templateCode}
+                    </pre>
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
+                  <button
+                    type="button"
+                    onClick={() => setActiveStep('lab')}
+                    className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    ← Back to Case Study
+                  </button>
+                  <button
+                    type="button"
+                    disabled={savingAction}
+                    onClick={() =>
+                      checklistLesson
+                        ? markBackendLessonDone(checklistLesson.id, 'quiz')
+                        : setActiveStep('quiz')
+                    }
+                    className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-blue-700"
+                  >
+                    {checklistDone
+                      ? 'Proceed to Skill Mastery Test →'
+                      : 'Complete Checklist & Take Skill Test (+15 XP) →'}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* STEP 5: FINAL SKILL MASTERY TEST */}
+            {activeStep === 'quiz' && (
+              <form ref={quizTopRef} onSubmit={handleSubmitQuiz} className="animate-fade-up space-y-6">
+                <div className="border-b border-slate-100 pb-4">
+                  <div className="text-xs font-bold uppercase tracking-wider text-indigo-600">
+                    Final Step · Skill Mastery Test (Pass at 60%+)
+                  </div>
+                  <h3 className="mt-0.5 text-lg font-bold text-slate-900">
+                    Show What You Learned
+                  </h3>
+                  <p className="mt-1 text-xs text-slate-500">
+                    Pass this practical check (including hands-on typing and scenario choices) to finish the course and earn +{activeModule.xp_reward} XP.
+                  </p>
+                </div>
+
+                {quizInlineError && (
+                  <AlertBanner
+                    type="error"
+                    message={quizInlineError}
+                    onClose={() => setQuizInlineError('')}
+                  />
+                )}
+
+                {quizResult && (
+                  <div
+                    className={`space-y-3 rounded-xl border p-4 text-sm ${
+                      quizResult.passed
+                        ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+                        : 'border-amber-200 bg-amber-50 text-amber-900'
+                    }`}
+                  >
+                    <div className="font-bold">
+                      Result: {quizResult.score}% ({quizResult.correct_count}/
+                      {quizResult.total_count} passed) —{' '}
+                      {quizResult.passed ? 'Course Completed!' : 'Review below and try again'}
+                    </div>
+                    {quizResult.passed && (() => {
+                      const certExam = findMatchingCertExam(
+                        activeModule.competency_key,
+                        assessments
+                      );
+                      if (!certExam) return null;
+                      return (
+                        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-white p-3.5 text-xs">
+                          <div>
+                            <div className="font-bold text-slate-900">
+                              Ready for Certificate: {certExam.title}
+                            </div>
+                            <div className="text-slate-600">
+                              Score 80%+ on the Certification Exam to unlock your printable PDF certificate.
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              navigate(`/employee/assessments?exam=${certExam.assessment_id}`)
+                            }
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 font-semibold text-white hover:bg-blue-700"
+                          >
+                            <Trophy className="h-3.5 w-3.5" />
+                            Take Certification Exam →
+                          </button>
+                        </div>
+                      );
+                    })()}
+                  </div>
+                )}
+
+                <div className="space-y-5">
+                  {(activeModule.quiz_questions || []).map((q, qIdx) => {
+                    const qType = q.type || 'mcq';
+                    const reviewItem = quizResult?.reviews?.find(
+                      (r) => r.question_id === q.id
+                    );
+                    return (
+                      <div
+                        key={q.id}
+                        className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-slate-500">
+                            Question {qIdx + 1} of {activeModule.quiz_questions.length}
+                          </span>
+                          <QuestionTypeBadge type={qType} />
+                        </div>
+                        <div className="text-sm font-semibold text-slate-900">{q.prompt}</div>
+
+                        {q.snippet && (
+                          <pre className="whitespace-pre-wrap rounded-lg border border-slate-200 bg-white p-3.5 font-mono text-xs leading-relaxed text-slate-800">
+                            {q.snippet}
+                          </pre>
+                        )}
+
+                        {qType === 'typing' ? (
+                          <div className="space-y-1.5">
+                            <textarea
+                              rows={4}
+                              value={typeof quizAnswers[q.id] === 'string' ? quizAnswers[q.id] : ''}
+                              onChange={(e) =>
+                                setQuizAnswers((prev) => ({
+                                  ...prev,
+                                  [q.id]: e.target.value,
+                                }))
+                              }
+                              placeholder={q.placeholder || 'Type your answer here...'}
+                              className="w-full rounded-lg border border-slate-300 bg-white p-3 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-100"
+                            />
+                            <div className="text-right text-[11px] font-medium text-slate-500">
+                              {quizAnswers[q.id]?.trim()?.length || 0} / {q.min_length || 20} min chars
+                            </div>
+                          </div>
+                        ) : qType === 'multi_select' ? (
+                          <div className="space-y-2">
+                            {q.options.map((opt, optIdx) => {
+                              const arr = Array.isArray(quizAnswers[q.id]) ? quizAnswers[q.id] : [];
+                              const picked = arr.includes(optIdx);
+                              return (
+                                <button
+                                  key={optIdx}
+                                  type="button"
+                                  onClick={() =>
+                                    setQuizAnswers((prev) => {
+                                      const cur = Array.isArray(prev[q.id]) ? prev[q.id] : [];
+                                      const next = cur.includes(optIdx)
+                                        ? cur.filter((x) => x !== optIdx)
+                                        : [...cur, optIdx];
+                                      return { ...prev, [q.id]: next };
+                                    })
+                                  }
+                                  className={`flex w-full items-start gap-2.5 rounded-lg border p-3 text-left text-xs transition ${
+                                    picked
+                                      ? 'border-blue-600 bg-blue-50 font-semibold text-blue-950'
+                                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+                                  }`}
+                                >
+                                  {picked ? (
+                                    <CheckSquare className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" />
+                                  ) : (
+                                    <Square className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
+                                  )}
+                                  <span>{opt}</span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        ) : (
+                          <div className="space-y-2">
+                            {q.options.map((opt, optIdx) => {
+                              const picked = quizAnswers[q.id] === optIdx;
+                              return (
+                                <button
+                                  key={optIdx}
+                                  type="button"
+                                  onClick={() =>
+                                    setQuizAnswers((prev) => ({
+                                      ...prev,
+                                      [q.id]: optIdx,
+                                    }))
+                                  }
+                                  className={`flex w-full items-start gap-2.5 rounded-lg border p-3 text-left text-xs transition ${
+                                    picked
+                                      ? 'border-blue-600 bg-blue-50 font-semibold text-blue-950'
+                                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+                                  }`}
+                                >
+                                  <span className="font-bold">
+                                    {String.fromCharCode(65 + optIdx)}.
+                                  </span>
+                                  <span>{opt}</span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+
+                        {reviewItem && (
+                          <div className="space-y-2 pt-1">
+                            <RubricFeedbackBlock
+                              feedback={reviewItem.feedback}
+                              sampleAnswer={reviewItem.sample_answer}
+                            />
+                            {reviewItem.explanation && (
+                              <div
+                                className={`rounded-lg border p-3 text-xs ${
+                                  reviewItem.is_correct
+                                    ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+                                    : 'border-rose-200 bg-rose-50 text-rose-900'
+                                }`}
+                              >
+                                <span className="font-bold">
+                                  {reviewItem.is_correct ? 'Passed: ' : 'Why: '}
+                                </span>
+                                {reviewItem.explanation}
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setActiveStep('checklist')}
+                    className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    ← Back to Checklist
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={savingAction}
+                    className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-6 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                  >
+                    {savingAction ? 'Grading Test...' : 'Submit Skill Mastery Test'}
+                    <ArrowRight className="h-4 w-4" />
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  };
+
   return (
     <EmployeeShell
       title="Video Courses & Skill Tests"
@@ -266,386 +1033,13 @@ export default function EmployeeCoursesPage() {
         <AlertBanner type="error" message={error} onClose={() => setError('')} />
         <AlertBanner type="success" message={success} onClose={() => setSuccess('')} />
 
-        {/* SPLIT-SCREEN VIDEO COURSE PLAYER */}
         {activeModule ? (
-          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-6 py-4">
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-blue-700">
-                  <span className="rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 uppercase">
-                    {activeModule.competency_key.replace(/_/g, ' ')}
-                  </span>
-                  <span className="text-slate-500">+{activeModule.xp_reward} XP</span>
-                </div>
-                <h2 className="mt-1 truncate text-lg font-bold text-slate-900">
-                  {activeModule.title}
-                </h2>
-              </div>
-              <div className="flex items-center gap-3">
-                <span className="text-xs font-bold text-emerald-700">
-                  {Math.round(activeModule.progress_percent || 0)}% Complete
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setActiveModule(null)}
-                  className="rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                >
-                  All Courses
-                </button>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 lg:grid-cols-4">
-              {/* Left Step Syllabus */}
-              <div className="space-y-2 border-b border-slate-200 bg-slate-50 p-4 lg:border-b-0 lg:border-r">
-                <div className="px-2 pb-1 text-xs font-bold uppercase tracking-wider text-slate-500">
-                  Course Steps
-                </div>
-                {(activeModule.lessons || []).map((lesson, idx) => {
-                  const done = (activeModule.completed_lesson_ids || []).includes(lesson.id);
-                  const selected = activeLessonId === lesson.id;
-                  const TypeIcon = lesson.type === 'video' ? PlayCircle : FileText;
-                  return (
-                    <button
-                      key={lesson.id}
-                      type="button"
-                      onClick={() => setActiveLessonId(lesson.id)}
-                      className={`flex w-full items-start gap-2.5 rounded-xl border p-3 text-left text-xs transition ${
-                        selected
-                          ? 'border-blue-600 bg-white shadow-sm'
-                          : 'border-transparent hover:bg-white'
-                      }`}
-                    >
-                      {done ? (
-                        <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
-                      ) : (
-                        <TypeIcon className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" />
-                      )}
-                      <div>
-                        <div className="font-semibold text-slate-900">
-                          {idx + 1}. {lesson.title}
-                        </div>
-                        <div className="text-[11px] text-slate-500">
-                          ~{lesson.duration_minutes} min
-                        </div>
-                      </div>
-                    </button>
-                  );
-                })}
-
-                {activeModule.quiz_questions?.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setActiveLessonId('__quiz__')}
-                    className={`flex w-full items-start gap-2.5 rounded-xl border p-3 text-left text-xs transition ${
-                      activeLessonId === '__quiz__'
-                        ? 'border-indigo-600 bg-white shadow-sm'
-                        : 'border-transparent hover:bg-white'
-                    }`}
-                  >
-                    <Zap className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600" />
-                    <div>
-                      <div className="font-semibold text-slate-900">
-                        Skill Mastery Test ({activeModule.quiz_questions.length} Qs)
-                      </div>
-                      <div className="text-[11px] text-slate-500">
-                        {activeModule.quiz_score !== null && activeModule.quiz_score !== undefined
-                          ? `Best: ${activeModule.quiz_score}%`
-                          : 'Typing + Scenarios'}
-                      </div>
-                    </div>
-                  </button>
-                )}
-              </div>
-
-              {/* Main Stage */}
-              <div className="p-6 lg:col-span-3">
-                {activeLessonId === '__quiz__' ? (
-                  <form ref={quizTopRef} onSubmit={handleSubmitQuiz} className="space-y-6">
-                    <div className="border-b border-slate-100 pb-4">
-                      <h3 className="text-lg font-bold text-slate-900">
-                        Skill Mastery Test (Pass at 60%+)
-                      </h3>
-                      <p className="mt-1 text-xs text-slate-500">
-                        Pass this practical test to complete the course and earn +{activeModule.xp_reward} XP.
-                      </p>
-                    </div>
-
-                    {quizInlineError && (
-                      <AlertBanner
-                        type="error"
-                        message={quizInlineError}
-                        onClose={() => setQuizInlineError('')}
-                      />
-                    )}
-
-                    {quizResult && (
-                      <div
-                        className={`space-y-3 rounded-xl border p-4 text-sm ${
-                          quizResult.passed
-                            ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
-                            : 'border-amber-200 bg-amber-50 text-amber-900'
-                        }`}
-                      >
-                        <div className="font-bold">
-                          Result: {quizResult.score}% ({quizResult.correct_count}/
-                          {quizResult.total_count} passed) —{' '}
-                          {quizResult.passed ? 'Course Completed!' : 'Review below and try again'}
-                        </div>
-                        {quizResult.passed && (() => {
-                          const certExam = findMatchingCertExam(
-                            activeModule.competency_key,
-                            assessments
-                          );
-                          if (!certExam) return null;
-                          return (
-                            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-white p-3 text-xs">
-                              <div>
-                                <div className="font-bold text-slate-900">
-                                  Next Step: {certExam.title}
-                                </div>
-                                <div className="text-slate-600">
-                                  Score 80%+ on the exam to unlock your verified certificate.
-                                </div>
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  navigate(`/employee/assessments?exam=${certExam.assessment_id}`)
-                                }
-                                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 font-semibold text-white hover:bg-blue-700"
-                              >
-                                <Trophy className="h-3.5 w-3.5" />
-                                Go to Certification Exam →
-                              </button>
-                            </div>
-                          );
-                        })()}
-                      </div>
-                    )}
-
-                    <div className="space-y-5">
-                      {(activeModule.quiz_questions || []).map((q, qIdx) => {
-                        const qType = q.type || 'mcq';
-                        const reviewItem = quizResult?.reviews?.find(
-                          (r) => r.question_id === q.id
-                        );
-                        return (
-                          <div
-                            key={q.id}
-                            className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4"
-                          >
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <span className="text-xs font-bold text-slate-500">
-                                Question {qIdx + 1} of {activeModule.quiz_questions.length}
-                              </span>
-                              <QuestionTypeBadge type={qType} />
-                            </div>
-                            <div className="text-sm font-semibold text-slate-900">{q.prompt}</div>
-
-                            {q.snippet && (
-                              <pre className="whitespace-pre-wrap rounded-lg border border-slate-200 bg-white p-3.5 font-mono text-xs leading-relaxed text-slate-800">
-                                {q.snippet}
-                              </pre>
-                            )}
-
-                            {qType === 'typing' ? (
-                              <div className="space-y-1.5">
-                                <textarea
-                                  rows={4}
-                                  value={typeof quizAnswers[q.id] === 'string' ? quizAnswers[q.id] : ''}
-                                  onChange={(e) =>
-                                    setQuizAnswers((prev) => ({
-                                      ...prev,
-                                      [q.id]: e.target.value,
-                                    }))
-                                  }
-                                  placeholder={q.placeholder || 'Type your answer here...'}
-                                  className="w-full rounded-lg border border-slate-300 bg-white p-3 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-100"
-                                />
-                                <div className="text-right text-[11px] font-medium text-slate-500">
-                                  {quizAnswers[q.id]?.trim()?.length || 0} / {q.min_length || 20} min chars
-                                </div>
-                              </div>
-                            ) : qType === 'multi_select' ? (
-                              <div className="space-y-2">
-                                {q.options.map((opt, optIdx) => {
-                                  const arr = Array.isArray(quizAnswers[q.id]) ? quizAnswers[q.id] : [];
-                                  const picked = arr.includes(optIdx);
-                                  return (
-                                    <button
-                                      key={optIdx}
-                                      type="button"
-                                      onClick={() =>
-                                        setQuizAnswers((prev) => {
-                                          const cur = Array.isArray(prev[q.id]) ? prev[q.id] : [];
-                                          const next = cur.includes(optIdx)
-                                            ? cur.filter((x) => x !== optIdx)
-                                            : [...cur, optIdx];
-                                          return { ...prev, [q.id]: next };
-                                        })
-                                      }
-                                      className={`flex w-full items-start gap-2.5 rounded-lg border p-3 text-left text-xs transition ${
-                                        picked
-                                          ? 'border-blue-600 bg-blue-50 font-semibold text-blue-950'
-                                          : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
-                                      }`}
-                                    >
-                                      {picked ? (
-                                        <CheckSquare className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" />
-                                      ) : (
-                                        <Square className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
-                                      )}
-                                      <span>{opt}</span>
-                                    </button>
-                                  );
-                                })}
-                              </div>
-                            ) : (
-                              <div className="space-y-2">
-                                {q.options.map((opt, optIdx) => {
-                                  const picked = quizAnswers[q.id] === optIdx;
-                                  return (
-                                    <button
-                                      key={optIdx}
-                                      type="button"
-                                      onClick={() =>
-                                        setQuizAnswers((prev) => ({
-                                          ...prev,
-                                          [q.id]: optIdx,
-                                        }))
-                                      }
-                                      className={`flex w-full items-start gap-2.5 rounded-lg border p-3 text-left text-xs transition ${
-                                        picked
-                                          ? 'border-blue-600 bg-blue-50 font-semibold text-blue-950'
-                                          : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
-                                      }`}
-                                    >
-                                      <span className="font-bold">
-                                        {String.fromCharCode(65 + optIdx)}.
-                                      </span>
-                                      <span>{opt}</span>
-                                    </button>
-                                  );
-                                })}
-                              </div>
-                            )}
-
-                            {reviewItem && (
-                              <div className="space-y-2 pt-1">
-                                <RubricFeedbackBlock
-                                  feedback={reviewItem.feedback}
-                                  sampleAnswer={reviewItem.sample_answer}
-                                />
-                                {reviewItem.explanation && (
-                                  <div
-                                    className={`rounded-lg border p-3 text-xs ${
-                                      reviewItem.is_correct
-                                        ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
-                                        : 'border-rose-200 bg-rose-50 text-rose-900'
-                                    }`}
-                                  >
-                                    <span className="font-bold">
-                                      {reviewItem.is_correct ? 'Passed: ' : 'Why: '}
-                                    </span>
-                                    {reviewItem.explanation}
-                                  </div>
-                                )}
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-
-                    <div className="flex justify-end pt-2">
-                      <button
-                        type="submit"
-                        disabled={savingAction}
-                        className="rounded-xl bg-blue-600 px-6 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
-                      >
-                        {savingAction ? 'Grading Test...' : 'Submit Skill Test'}
-                      </button>
-                    </div>
-                  </form>
-                ) : (
-                  (() => {
-                    const lesson = (activeModule.lessons || []).find(
-                      (l) => l.id === activeLessonId
-                    );
-                    if (!lesson) return null;
-                    const isDone = (activeModule.completed_lesson_ids || []).includes(lesson.id);
-                    return (
-                      <div className="space-y-5">
-                        <div>
-                          <div className="text-xs font-bold uppercase tracking-wider text-blue-600">
-                            {lesson.type === 'video' ? 'Video Lesson' : 'Practical Guide'} · ~
-                            {lesson.duration_minutes} min
-                          </div>
-                          <h3 className="mt-0.5 text-lg font-bold text-slate-900">
-                            {lesson.title}
-                          </h3>
-                        </div>
-
-                        {lesson.type === 'video' ? (
-                          <VideoLessonPlayer
-                            lesson={lesson}
-                            videoUrl={lesson.video_url || activeModule.video_url}
-                            isCompleted={isDone}
-                            onCompleteLesson={() => handleCompleteLesson(lesson.id)}
-                          />
-                        ) : (
-                          <>
-                            <div className="whitespace-pre-line rounded-xl border border-slate-200 bg-slate-50 p-5 font-sans text-sm leading-relaxed text-slate-800">
-                              {lesson.summary}
-                            </div>
-
-                            <div className="flex justify-end">
-                              <button
-                                type="button"
-                                disabled={savingAction}
-                                onClick={() => handleCompleteLesson(lesson.id)}
-                                className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold ${
-                                  isDone
-                                    ? 'border border-emerald-200 bg-emerald-50 text-emerald-700'
-                                    : 'bg-blue-600 text-white hover:bg-blue-700'
-                                }`}
-                              >
-                                <CheckCircle2 className="h-4 w-4" />
-                                {isDone ? 'Completed' : 'Mark Done & Next Step (+15 XP)'}
-                              </button>
-                            </div>
-                          </>
-                        )}
-
-                        {lesson.key_points?.length > 0 && (
-                          <div className="rounded-xl border border-slate-200 bg-white p-4">
-                            <div className="text-xs font-bold uppercase tracking-wider text-slate-700">
-                              Key Takeaways
-                            </div>
-                            <ul className="mt-2 space-y-1.5 text-xs text-slate-700">
-                              {lesson.key_points.map((pt, i) => (
-                                <li key={i} className="flex items-start gap-2">
-                                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-blue-600" />
-                                  <span>{pt}</span>
-                                </li>
-                              ))}
-                            </ul>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })()
-                )}
-              </div>
-            </div>
-          </div>
+          renderCourseStudio()
         ) : loading ? (
           <div className="rounded-2xl border border-slate-200 bg-white p-12 text-center text-sm text-slate-500">
             Loading courses...
           </div>
         ) : (
-          /* COURSE CATALOG VIEW */
           <div className="space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
               <div>
@@ -655,7 +1049,7 @@ export default function EmployeeCoursesPage() {
                     : `${completedCount} of ${enrichedModules.length} Courses Completed`}
                 </h2>
                 <p className="text-xs text-slate-500">
-                  Watch the video briefing, review key steps, and pass the skill test to mark each skill ready.
+                  Each course includes a video briefing, reading guide, Bad vs. Good comparison lab, case study check, template, and practical mastery test.
                 </p>
               </div>
 
@@ -726,7 +1120,7 @@ export default function EmployeeCoursesPage() {
                           <Clock className="h-3.5 w-3.5" /> ~{mod.estimated_minutes}m
                         </span>
                         <span className="inline-flex items-center gap-1">
-                          <PlayCircle className="h-3.5 w-3.5 text-blue-600" /> Video
+                          <PlayCircle className="h-3.5 w-3.5 text-blue-600" /> Video + Reading
                         </span>
                         <span className="inline-flex items-center gap-1">
                           <Keyboard className="h-3.5 w-3.5 text-indigo-600" /> Skill Test

@@ -16,7 +16,7 @@ const EMPLOYEE_NAV = [
   { type: 'section', label: 'Learning Path' },
   { label: 'Baseline & Exams', to: '/employee/assessments', icon: ClipboardCheck, badge: 'Step 1' },
   { label: 'Video Courses', to: '/employee/courses', icon: BookOpen, badge: 'Step 2' },
-  { label: 'Certificates & Badges', to: '/employee/certificates', icon: Award, badge: '80%+' },
+  { label: 'Certificates', to: '/employee/certificates', icon: Award, badge: '80%+' },
 
   { type: 'section', label: 'Practice & Rank' },
   { label: 'Skill Arena', to: '/employee/arena', icon: Gamepad2 },
