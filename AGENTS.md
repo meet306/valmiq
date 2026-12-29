@@ -4,6 +4,12 @@ This file is automatically read by Antigravity (Desktop, CLI, Web, and **Antigra
 
 ---
 
+## 0. Mandatory Living-Memory Rule (For Every AI Agent)
+- **Update `AGENTS.md` Every Time:** Before finishing ANY task that adds, edits, or removes features, routes, database tables/migrations, API endpoints, UI/UX flows, or deployment configs, **you MUST update the relevant sections of `AGENTS.md` AND append a concise entry under `## 6. Recent Change History`**, then commit it alongside your changes (or right after pushing).
+- **Never Skip This Rule:** Every future AI session (on Mobile Remote Agents, Web, CLI, or Desktop) relies on this file as its single source of truth for how everything in Velmiq currently works and what decisions were already made.
+
+---
+
 ## 1. What Velmiq Is
 **Velmiq** is a multi-tenant **AI Skills Assessment, Gap Remediation & Certification Platform** (`VELMIQ: AI Skills Assessment & Development Platform`).
 
@@ -54,3 +60,11 @@ This file is automatically read by Antigravity (Desktop, CLI, Web, and **Antigra
   npx wrangler pages deploy dist --project-name=valmiq --branch=main
   ```
 - **Local Docker Stack:** `docker-compose.yml` (`postgres` with non-superuser `velmiq_app` via `docker/postgres/init-velmiq-role.sh`, `backend`, `frontend` nginx proxy).
+
+---
+
+## 6. Recent Change History (Keep Appended on Every Task)
+- **`2026-12-29`:** Added `docs/Certificate.pdf` (Capstone Project I certificate) and created living project memory in `AGENTS.md` with mandatory auto-update instructions for every AI session.
+- **`2026-12-09` (`d56fa41`):** Rebuilt all 8 courses in `Video Courses` (`EmployeeCoursesPage.jsx`, `VideoLessonPlayer.jsx`, `courseCurriculumData.js`) into a 5-step studio with reading guides, Bad vs. Good comparison labs, interactive case studies, checklists, and copyable templates.
+- **`2026-12-09` (`70fb2ef`):** Redesigned the Employee Portal into a flow-ordered sidebar (`EmployeeShell.jsx`) with 7 dedicated pages (`Overview`, `Baseline & Exams`, `Video Courses`, `Certificates`, `Skill Arena`, `Team Leaderboard`, `Profile & Settings`).
+- **`2026-12-09` (`8f12bd8` / `d05faaa`):** Added the full-width interactive public Landing Page (`/`), bespoke geometric `VelmiqLogo` (`VelmiqLogo.jsx` + `favicon.svg`), plain-English copy, and editorial workplace photography.
