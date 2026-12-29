@@ -1,10 +1,29 @@
-"""Pydantic schemas for assessments, training modules, games, and recommendations."""
+"""Pydantic schemas for custom skills, materials, assessments, courses, games, and AI gap analysis."""
 
 from datetime import datetime
 from typing import Any
 import uuid
 
 from pydantic import BaseModel, Field
+
+
+class CompetencyCreateRequest(BaseModel):
+    """Create a custom organization competency/skill across any domain."""
+
+    label: str = Field(..., min_length=2, max_length=150)
+    key: str | None = Field(default=None, max_length=64)
+    description: str | None = Field(default=None, max_length=1000)
+    category: str = Field(default="GENERAL", max_length=64)
+
+
+class MaterialUploadRequest(BaseModel):
+    """Upload a study file (PDF, TXT, MD, DOCX, PPTX, CSV) encoded as base64."""
+
+    title: str = Field(..., min_length=2, max_length=255)
+    file_name: str = Field(..., min_length=1, max_length=255)
+    content_type: str = Field(default="application/octet-stream", max_length=120)
+    content_base64: str = Field(..., min_length=4)
+    module_id: uuid.UUID | None = None
 
 
 class AssessmentQuestionCreate(BaseModel):
@@ -22,7 +41,7 @@ class AssessmentQuestionCreate(BaseModel):
 
 
 class AssessmentCreateRequest(BaseModel):
-    """Payload to create an assessment in the authenticated organization."""
+    """Payload to create an assessment (universal diagnostic or skill certification) in an organization."""
 
     title: str = Field(..., min_length=3, max_length=255)
     description: str | None = Field(default=None, max_length=1000)
@@ -30,7 +49,10 @@ class AssessmentCreateRequest(BaseModel):
     difficulty: str = Field(default="STANDARD", max_length=32)
     estimated_minutes: int = Field(default=15, ge=1, le=240)
     cover_image_url: str | None = Field(default=None, max_length=512)
-    passing_score: float = Field(default=70.0, ge=0, le=100)
+    passing_score: float = Field(default=80.0, ge=0, le=100)
+    is_universal: bool = Field(default=False)
+    target_competency_key: str | None = Field(default=None, max_length=64)
+    assign_to_all_employees: bool = Field(default=False)
     questions: list[AssessmentQuestionCreate] = Field(..., min_length=1, max_length=50)
 
 
@@ -57,7 +79,7 @@ class SubmitAssessmentRequest(BaseModel):
 
 
 class TrainingModuleCreateRequest(BaseModel):
-    """Payload to create an organization training module."""
+    """Payload to create an organization training course with videos, reading lessons, files, and tests."""
 
     title: str = Field(..., min_length=3, max_length=255)
     description: str | None = Field(default=None, max_length=2000)
@@ -68,8 +90,10 @@ class TrainingModuleCreateRequest(BaseModel):
     video_duration_seconds: int = Field(default=300, ge=10, le=14400)
     lessons: list[dict] | None = None
     quiz_questions: list[dict] | None = None
+    material_ids: list[uuid.UUID] | None = None
+    assign_to_all_employees: bool = Field(default=False)
     estimated_minutes: int = Field(default=20, ge=1, le=600)
-    xp_reward: int = Field(default=50, ge=0, le=1000)
+    xp_reward: int = Field(default=100, ge=0, le=1000)
 
 
 class ModuleQuizAnswerItem(BaseModel):

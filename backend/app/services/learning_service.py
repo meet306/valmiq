@@ -2,6 +2,8 @@
 
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
+import base64
+import re
 from typing import Any
 import uuid
 
@@ -9,6 +11,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
+from app.core.config import get_settings
 from app.models import (
     Assessment,
     AssessmentAssignment,
@@ -21,13 +24,17 @@ from app.models import (
     EmployeeGamificationProfile,
     EmployeeSkillSnapshot,
     GameAttempt,
+    LearningMaterial,
     LearningRecommendation,
     ModuleAssignment,
     Organization,
+    OrganizationCompetency,
     TrainingModule,
     User,
     UserRole,
+    UserStatus,
 )
+from app.services.groq_service import analyze_skill_gaps_with_groq
 
 
 @dataclass(frozen=True)
@@ -198,15 +205,308 @@ def get_level_metadata(xp_total: int) -> dict[str, Any]:
     }
 
 
-def validate_competency_key(key: str) -> str:
-    """Validate and return a canonical competency key."""
+MAX_MATERIAL_BYTES = 10 * 1024 * 1024  # 10 MB cap per uploaded file
+
+
+def slugify_competency_key(label: str) -> str:
+    """Turn any human skill name into a clean lowercase snake_case key."""
+    slug = re.sub(r"[^a-z0-9]+", "_", label.strip().lower()).strip("_")
+    return slug[:60] or "custom_skill"
+
+
+def get_org_competency_catalog(
+    db: Session, org_id: uuid.UUID
+) -> list[dict[str, Any]]:
+    """Return built-in competencies merged with any custom organization skills."""
+    items: list[dict[str, Any]] = [
+        {
+            "id": None,
+            "key": c.key,
+            "label": c.label,
+            "description": c.description,
+            "category": "AI_FOUNDATION",
+            "is_custom": False,
+        }
+        for c in COMPETENCIES
+    ]
+    by_key = {item["key"]: item for item in items}
+
+    custom_rows = list(
+        db.scalars(
+            select(OrganizationCompetency)
+            .where(
+                OrganizationCompetency.organization_id == org_id,
+                OrganizationCompetency.is_active.is_(True),
+            )
+            .order_by(OrganizationCompetency.created_at.asc())
+        ).all()
+    )
+    for row in custom_rows:
+        entry = {
+            "id": str(row.id),
+            "key": row.key,
+            "label": row.label,
+            "description": row.description or "",
+            "category": row.category,
+            "is_custom": True,
+        }
+        if row.key in by_key:
+            idx = next(i for i, x in enumerate(items) if x["key"] == row.key)
+            items[idx] = entry
+        else:
+            items.append(entry)
+            by_key[row.key] = entry
+    return items
+
+
+def get_competency_label_map(db: Session, org_id: uuid.UUID) -> dict[str, str]:
+    """Build key -> label mapping across built-in and custom org skills."""
+    return {c["key"]: c["label"] for c in get_org_competency_catalog(db, org_id)}
+
+
+def get_competency_label(db: Session, org_id: uuid.UUID, key: str) -> str:
+    """Resolve readable skill label for any built-in or custom key."""
+    if key in COMPETENCY_MAP:
+        return COMPETENCY_MAP[key].label
+    row = db.scalar(
+        select(OrganizationCompetency).where(
+            OrganizationCompetency.organization_id == org_id,
+            OrganizationCompetency.key == key,
+        )
+    )
+    if row is not None:
+        return row.label
+    return key.replace("_", " ").title()
+
+
+def validate_competency_key(
+    key: str,
+    db: Session | None = None,
+    org_id: uuid.UUID | None = None,
+) -> str:
+    """Validate built-in or organization-defined competency key."""
     cleaned = key.strip().lower()
-    if cleaned not in COMPETENCY_KEYS:
+    if cleaned in COMPETENCY_KEYS:
+        return cleaned
+    if db is not None and org_id is not None:
+        existing = db.scalar(
+            select(OrganizationCompetency.id).where(
+                OrganizationCompetency.organization_id == org_id,
+                OrganizationCompetency.key == cleaned,
+                OrganizationCompetency.is_active.is_(True),
+            )
+        )
+        if existing is not None:
+            return cleaned
+    raise HTTPException(
+        status_code=status.HTTP_400_BAD_REQUEST,
+        detail=f"Invalid competency_key '{key}'. Create the custom skill first in Skills Catalog.",
+    )
+
+
+def create_org_competency(
+    db: Session,
+    actor: User,
+    org_id: uuid.UUID,
+    *,
+    label: str,
+    key: str | None = None,
+    description: str | None = None,
+    category: str = "GENERAL",
+) -> OrganizationCompetency:
+    """Create a custom competency/skill in any subject area for org_id."""
+    cleaned_label = label.strip()
+    comp_key = slugify_competency_key(key if key and key.strip() else cleaned_label)
+
+    existing = db.scalar(
+        select(OrganizationCompetency).where(
+            OrganizationCompetency.organization_id == org_id,
+            OrganizationCompetency.key == comp_key,
+        )
+    )
+    if existing is not None:
+        if not existing.is_active:
+            existing.is_active = True
+            existing.label = cleaned_label
+            existing.description = description.strip() if description else None
+            existing.category = category.strip().upper() or "GENERAL"
+            db.commit()
+            db.refresh(existing)
+            return existing
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Skill '{comp_key}' already exists in this organization.",
+        )
+
+    row = OrganizationCompetency(
+        organization_id=org_id,
+        key=comp_key,
+        label=cleaned_label,
+        description=description.strip() if description else None,
+        category=category.strip().upper() or "GENERAL",
+        is_active=True,
+        created_by=actor.id,
+    )
+    db.add(row)
+    db.add(
+        AuditLog(
+            organization_id=org_id,
+            actor_user_id=actor.id,
+            action="COMPETENCY_CREATED",
+            target_type="COMPETENCY",
+            target_id=comp_key,
+            description=f"Added custom skill '{cleaned_label}' ({comp_key}).",
+        )
+    )
+    db.commit()
+    db.refresh(row)
+    return row
+
+
+def delete_org_competency(
+    db: Session, actor: User, org_id: uuid.UUID, comp_key: str
+) -> None:
+    """Deactivate/remove a custom skill defined by org_id."""
+    row = db.scalar(
+        select(OrganizationCompetency).where(
+            OrganizationCompetency.organization_id == org_id,
+            OrganizationCompetency.key == comp_key.strip().lower(),
+        )
+    )
+    if row is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Custom skill not found.",
+        )
+    row.is_active = False
+    db.add(
+        AuditLog(
+            organization_id=org_id,
+            actor_user_id=actor.id,
+            action="COMPETENCY_DELETED",
+            target_type="COMPETENCY",
+            target_id=row.key,
+            description=f"Removed custom skill '{row.label}'.",
+        )
+    )
+    db.commit()
+
+
+def upload_learning_material(
+    db: Session,
+    actor: User,
+    org_id: uuid.UUID,
+    *,
+    title: str,
+    file_name: str,
+    content_type: str,
+    content_base64: str,
+    module_id: uuid.UUID | None = None,
+) -> LearningMaterial:
+    """Store an uploaded study file cleanly inside PostgreSQL scoped to org_id."""
+    raw_b64 = content_base64.strip()
+    if "," in raw_b64 and raw_b64.startswith("data:"):
+        raw_b64 = raw_b64.split(",", 1)[1]
+    try:
+        file_bytes = base64.b64decode(raw_b64, validate=True)
+    except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Invalid competency_key '{key}'.",
+            detail="Invalid base64 file content.",
+        ) from exc
+
+    if not file_bytes or len(file_bytes) > MAX_MATERIAL_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="File must be non-empty and under 10 MB.",
         )
-    return cleaned
+
+    if module_id is not None:
+        mod = db.scalar(
+            select(TrainingModule).where(
+                TrainingModule.id == module_id,
+                TrainingModule.organization_id == org_id,
+            )
+        )
+        if mod is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Target training module not found.",
+            )
+
+    safe_name = re.sub(r"[^A-Za-z0-9._-]+", "_", file_name.strip())[:200] or "study_file"
+    mat = LearningMaterial(
+        organization_id=org_id,
+        module_id=module_id,
+        title=title.strip(),
+        file_name=safe_name,
+        content_type=(content_type or "application/octet-stream")[:120],
+        size_bytes=len(file_bytes),
+        content_bytes=file_bytes,
+        uploaded_by=actor.id,
+    )
+    db.add(mat)
+    db.flush()
+    db.add(
+        AuditLog(
+            organization_id=org_id,
+            actor_user_id=actor.id,
+            action="MATERIAL_UPLOADED",
+            target_type="LEARNING_MATERIAL",
+            target_id=str(mat.id),
+            description=f"Uploaded learning file '{mat.file_name}' ({mat.size_bytes} bytes).",
+        )
+    )
+    db.commit()
+    db.refresh(mat)
+    return mat
+
+
+def list_org_materials(
+    db: Session, org_id: uuid.UUID, module_id: uuid.UUID | None = None
+) -> list[LearningMaterial]:
+    """List uploaded study files belonging to org_id."""
+    stmt = select(LearningMaterial).where(LearningMaterial.organization_id == org_id)
+    if module_id is not None:
+        stmt = stmt.where(LearningMaterial.module_id == module_id)
+    return list(db.scalars(stmt.order_by(LearningMaterial.created_at.desc())).all())
+
+
+def get_learning_material(
+    db: Session, org_id: uuid.UUID, material_id: uuid.UUID
+) -> LearningMaterial:
+    """Fetch a learning material record scoped strictly to org_id."""
+    mat = db.scalar(
+        select(LearningMaterial).where(
+            LearningMaterial.id == material_id,
+            LearningMaterial.organization_id == org_id,
+        )
+    )
+    if mat is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Learning material not found.",
+        )
+    return mat
+
+
+def delete_learning_material(
+    db: Session, actor: User, org_id: uuid.UUID, material_id: uuid.UUID
+) -> None:
+    """Delete an uploaded learning material."""
+    mat = get_learning_material(db, org_id, material_id)
+    db.delete(mat)
+    db.add(
+        AuditLog(
+            organization_id=org_id,
+            actor_user_id=actor.id,
+            action="MATERIAL_DELETED",
+            target_type="LEARNING_MATERIAL",
+            target_id=str(material_id),
+            description=f"Deleted learning file '{mat.file_name}'.",
+        )
+    )
+    db.commit()
 
 
 def record_employee_activity(
@@ -391,6 +691,9 @@ def create_assessment(
     difficulty: str = "STANDARD",
     estimated_minutes: int = 15,
     cover_image_url: str | None = None,
+    is_universal: bool = False,
+    target_competency_key: str | None = None,
+    assign_to_all_employees: bool = False,
     record_audit: bool = True,
 ) -> Assessment:
     """Create an organization assessment with competency-mapped questions."""
@@ -399,6 +702,12 @@ def create_assessment(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="An assessment must contain at least one question.",
         )
+
+    cleaned_target_comp = (
+        validate_competency_key(target_competency_key, db=db, org_id=org_id)
+        if target_competency_key and target_competency_key.strip()
+        else None
+    )
 
     assessment = Assessment(
         organization_id=org_id,
@@ -409,6 +718,8 @@ def create_assessment(
         estimated_minutes=estimated_minutes,
         cover_image_url=cover_image_url,
         passing_score=passing_score,
+        is_universal=bool(is_universal),
+        target_competency_key=cleaned_target_comp,
         is_active=True,
         created_by=actor.id,
     )
@@ -416,7 +727,7 @@ def create_assessment(
     db.flush()
 
     for idx, q in enumerate(questions):
-        comp_key = validate_competency_key(q["competency_key"])
+        comp_key = validate_competency_key(q["competency_key"], db=db, org_id=org_id)
         q_type = str(q.get("question_type") or "mcq").lower()
         raw_options = q.get("options") or []
         options = [opt.strip() for opt in raw_options if opt and opt.strip()]
@@ -461,7 +772,68 @@ def create_assessment(
         )
     db.commit()
     db.refresh(assessment)
+
+    if assign_to_all_employees or is_universal:
+        assign_assessment_to_all_employees(
+            db, actor, org_id, assessment.id, record_audit=False
+        )
+        db.refresh(assessment)
+
     return assessment
+
+
+def assign_assessment_to_all_employees(
+    db: Session,
+    actor: User,
+    org_id: uuid.UUID,
+    assessment_id: uuid.UUID,
+    *,
+    due_at: datetime | None = None,
+    record_audit: bool = True,
+) -> int:
+    """Assign an assessment to every active employee inside org_id."""
+    emp_ids = list(
+        db.scalars(
+            select(User.id).where(
+                User.organization_id == org_id,
+                User.role == UserRole.EMPLOYEE.value,
+                User.status == UserStatus.ACTIVE.value,
+            )
+        ).all()
+    )
+    if not emp_ids:
+        return 0
+    return assign_assessment_to_users(
+        db, actor, org_id, assessment_id, emp_ids, due_at=due_at, record_audit=record_audit
+    )
+
+
+def delete_assessment(
+    db: Session, actor: User, org_id: uuid.UUID, assessment_id: uuid.UUID
+) -> None:
+    """Delete an assessment inside org_id."""
+    assess = db.scalar(
+        select(Assessment).where(
+            Assessment.id == assessment_id, Assessment.organization_id == org_id
+        )
+    )
+    if assess is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Assessment not found."
+        )
+    title = assess.title
+    db.delete(assess)
+    db.add(
+        AuditLog(
+            organization_id=org_id,
+            actor_user_id=actor.id,
+            action="ASSESSMENT_DELETED",
+            target_type="ASSESSMENT",
+            target_id=str(assessment_id),
+            description=f"Deleted assessment '{title}'.",
+        )
+    )
+    db.commit()
 
 
 def list_org_assessments(db: Session, org_id: uuid.UUID) -> list[Assessment]:
@@ -564,10 +936,12 @@ def create_training_module(
     video_duration_seconds: int = 300,
     lessons: list[dict[str, Any]] | None = None,
     quiz_questions: list[dict[str, Any]] | None = None,
+    material_ids: list[uuid.UUID] | None = None,
+    assign_to_all_employees: bool = False,
     record_audit: bool = True,
 ) -> TrainingModule:
-    """Create a training module scoped to org_id."""
-    comp_key = validate_competency_key(competency_key)
+    """Create a training module scoped to org_id, optionally attaching study files & assigning."""
+    comp_key = validate_competency_key(competency_key, db=db, org_id=org_id)
     module = TrainingModule(
         organization_id=org_id,
         title=title.strip(),
@@ -586,6 +960,19 @@ def create_training_module(
     )
     db.add(module)
     db.flush()
+
+    if material_ids:
+        mats = list(
+            db.scalars(
+                select(LearningMaterial).where(
+                    LearningMaterial.organization_id == org_id,
+                    LearningMaterial.id.in_(material_ids),
+                )
+            ).all()
+        )
+        for mat in mats:
+            mat.module_id = module.id
+
     if record_audit:
         db.add(
             AuditLog(
@@ -599,7 +986,68 @@ def create_training_module(
         )
     db.commit()
     db.refresh(module)
+
+    if assign_to_all_employees:
+        assign_module_to_all_employees(
+            db, actor, org_id, module.id, record_audit=False
+        )
+        db.refresh(module)
+
     return module
+
+
+def assign_module_to_all_employees(
+    db: Session,
+    actor: User,
+    org_id: uuid.UUID,
+    module_id: uuid.UUID,
+    *,
+    record_audit: bool = True,
+) -> int:
+    """Assign a training course to every active employee in org_id."""
+    emp_ids = list(
+        db.scalars(
+            select(User.id).where(
+                User.organization_id == org_id,
+                User.role == UserRole.EMPLOYEE.value,
+                User.status == UserStatus.ACTIVE.value,
+            )
+        ).all()
+    )
+    if not emp_ids:
+        return 0
+    return assign_training_module_to_users(
+        db, actor, org_id, module_id, emp_ids, record_audit=record_audit
+    )
+
+
+def delete_training_module(
+    db: Session, actor: User, org_id: uuid.UUID, module_id: uuid.UUID
+) -> None:
+    """Delete a training module inside org_id."""
+    mod = db.scalar(
+        select(TrainingModule).where(
+            TrainingModule.id == module_id,
+            TrainingModule.organization_id == org_id,
+        )
+    )
+    if mod is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Training module not found."
+        )
+    title = mod.title
+    db.delete(mod)
+    db.add(
+        AuditLog(
+            organization_id=org_id,
+            actor_user_id=actor.id,
+            action="TRAINING_MODULE_DELETED",
+            target_type="TRAINING_MODULE",
+            target_id=str(module_id),
+            description=f"Deleted training module '{title}'.",
+        )
+    )
+    db.commit()
 
 
 def list_org_training_modules(db: Session, org_id: uuid.UUID) -> list[TrainingModule]:
@@ -785,8 +1233,16 @@ def _evaluate_question_answer(
             )
 
         for grp in rubric_groups:
-            label = str(grp.get("label") or "Key concept")
-            kws = [str(k).lower() for k in (grp.get("keywords") or [])]
+            if isinstance(grp, dict):
+                label = str(grp.get("label") or "Key concept")
+                kws = [str(k).lower() for k in (grp.get("keywords") or [])]
+            elif isinstance(grp, (list, tuple)):
+                kws = [str(k).lower() for k in grp if str(k).strip()]
+                label = " / ".join(str(k) for k in grp[:2]) if grp else "Key concept"
+            else:
+                kw_str = str(grp).strip()
+                label = kw_str or "Key concept"
+                kws = [kw_str.lower()] if kw_str else []
             if any(k in lowered for k in kws):
                 matched.append(label)
             else:
@@ -900,6 +1356,7 @@ def list_employee_assessments(db: Session, user: User) -> list[dict[str, Any]]:
         ).all()
     )
 
+    label_map = get_competency_label_map(db, user.organization_id)
     items: list[dict[str, Any]] = []
     for a in assignments:
         attempts = list(
@@ -926,6 +1383,8 @@ def list_employee_assessments(db: Session, user: User) -> list[dict[str, Any]]:
                 "estimated_minutes": a.assessment.estimated_minutes,
                 "cover_image_url": a.assessment.cover_image_url,
                 "passing_score": a.assessment.passing_score,
+                "is_universal": bool(a.assessment.is_universal),
+                "target_competency_key": a.assessment.target_competency_key,
                 "question_count": len(a.assessment.questions),
                 "status": a.status,
                 "attempts_count": len(submitted),
@@ -936,9 +1395,10 @@ def list_employee_assessments(db: Session, user: User) -> list[dict[str, Any]]:
                     {
                         "id": q.id,
                         "competency_key": q.competency_key,
-                        "competency_label": COMPETENCY_MAP[q.competency_key].label
-                        if q.competency_key in COMPETENCY_MAP
-                        else q.competency_key,
+                        "competency_label": label_map.get(
+                            q.competency_key,
+                            q.competency_key.replace("_", " ").title(),
+                        ),
                         "question_type": q.question_type or "mcq",
                         "prompt_text": q.prompt_text,
                         "options": q.options_json or [],
@@ -952,6 +1412,7 @@ def list_employee_assessments(db: Session, user: User) -> list[dict[str, Any]]:
                 ],
             }
         )
+    items.sort(key=lambda item: (not item["is_universal"], item["attempts_count"] > 0))
     return items
 
 
@@ -1081,10 +1542,12 @@ def submit_assessment_attempt(
             detail="All assessment questions must be answered before submission.",
         )
 
+    label_map = get_competency_label_map(db, user.organization_id)
     now = datetime.now(timezone.utc)
     total_awarded = 0.0
     total_max = 0.0
     comp_totals: dict[str, list[float]] = {}
+    question_outcomes: list[dict[str, Any]] = []
 
     for qid, question in questions_by_id.items():
         ans_item = answers_by_qid[qid]
@@ -1125,6 +1588,18 @@ def submit_assessment_attempt(
         db.add(resp)
         db.flush()
 
+        q_label = label_map.get(
+            question.competency_key, question.competency_key.replace("_", " ").title()
+        )
+        question_outcomes.append(
+            {
+                "competency_key": question.competency_key,
+                "prompt_text": question.prompt_text,
+                "is_correct": is_correct,
+                "score_awarded": awarded,
+                "max_score": max_pts,
+            }
+        )
         record_employee_activity(
             db,
             organization_id=user.organization_id,
@@ -1132,7 +1607,7 @@ def submit_assessment_attempt(
             activity_type="QUESTION_RESPONDED",
             reference_type="QUESTION",
             reference_id=str(question.id),
-            title=f"Answered {COMPETENCY_MAP[question.competency_key].label} question",
+            title=f"Answered {q_label} question",
             details={
                 "attempt_id": str(attempt.id),
                 "is_correct": is_correct,
@@ -1255,9 +1730,126 @@ def submit_assessment_attempt(
         occurred_at=now,
     )
 
-    # Generate data-driven recommendations for competencies below 80% and resolve those >= 80%.
+    # Run Groq LLM skill-gap & course/exam recommendation analysis (with deterministic fallback).
+    active_org_modules = list(
+        db.scalars(
+            select(TrainingModule).where(
+                TrainingModule.organization_id == user.organization_id,
+                TrainingModule.is_active.is_(True),
+            )
+        ).all()
+    )
+    active_org_assessments = list(
+        db.scalars(
+            select(Assessment).where(
+                Assessment.organization_id == user.organization_id,
+                Assessment.is_active.is_(True),
+            )
+        ).all()
+    )
+    ai_analysis = analyze_skill_gaps_with_groq(
+        get_settings(),
+        employee_name=user.full_name,
+        assessment_title=attempt.assessment.title,
+        overall_score=attempt_total_score,
+        competency_scores=cumulative_comp_scores,
+        competency_labels=label_map,
+        question_outcomes=question_outcomes,
+        available_modules=[
+            {
+                "id": m.id,
+                "title": m.title,
+                "competency_key": m.competency_key,
+            }
+            for m in active_org_modules
+        ],
+        available_assessments=[
+            {
+                "id": a.id,
+                "title": a.title,
+                "is_universal": bool(a.is_universal),
+                "target_competency_key": a.target_competency_key,
+            }
+            for a in active_org_assessments
+        ],
+    )
+    attempt.ai_analysis_json = ai_analysis
+    gap_by_comp = {
+        g["competency_key"]: g for g in (ai_analysis.get("skill_gaps") or [])
+    }
+
+    # Generate or update recommendations for competencies below 80% and resolve >= 80%.
     for comp_key, comp_score in cumulative_comp_scores.items():
         if comp_score < 80.0:
+            gap_info = gap_by_comp.get(comp_key, {})
+            rec_mod_id = gap_info.get("recommended_module_id")
+            rec_assess_id = gap_info.get("recommended_assessment_id")
+
+            matching_module = (
+                next((m for m in active_org_modules if str(m.id) == str(rec_mod_id)), None)
+                if rec_mod_id
+                else None
+            ) or next(
+                (m for m in active_org_modules if m.competency_key == comp_key), None
+            )
+            matching_exam = (
+                next((a for a in active_org_assessments if str(a.id) == str(rec_assess_id)), None)
+                if rec_assess_id
+                else None
+            ) or next(
+                (
+                    a
+                    for a in active_org_assessments
+                    if a.target_competency_key == comp_key and not a.is_universal
+                ),
+                None,
+            )
+
+            # Ensure the employee is actually enrolled in the recommended course/exam!
+            if matching_module is not None:
+                existing_mod_assign = db.scalar(
+                    select(ModuleAssignment.id).where(
+                        ModuleAssignment.module_id == matching_module.id,
+                        ModuleAssignment.user_id == user.id,
+                    )
+                )
+                if existing_mod_assign is None:
+                    db.add(
+                        ModuleAssignment(
+                            organization_id=user.organization_id,
+                            module_id=matching_module.id,
+                            user_id=user.id,
+                            assigned_by=None,
+                            status="ASSIGNED",
+                            progress_percent=0.0,
+                        )
+                    )
+            if matching_exam is not None:
+                existing_exam_assign = db.scalar(
+                    select(AssessmentAssignment.id).where(
+                        AssessmentAssignment.assessment_id == matching_exam.id,
+                        AssessmentAssignment.user_id == user.id,
+                    )
+                )
+                if existing_exam_assign is None:
+                    db.add(
+                        AssessmentAssignment(
+                            organization_id=user.organization_id,
+                            assessment_id=matching_exam.id,
+                            user_id=user.id,
+                            assigned_by=None,
+                            status="ASSIGNED",
+                        )
+                    )
+
+            priority = "HIGH" if comp_score < 55.0 else "MEDIUM"
+            comp_label = label_map.get(comp_key, comp_key.replace("_", " ").title())
+            ai_reason = gap_info.get("gap_reason") or (
+                f"{comp_label} scored {comp_score}% (target >= 80%). "
+                "Complete the recommended course materials and skill test."
+            )
+            ai_study = gap_info.get("study_plan") or ai_reason
+
             existing_rec = db.scalar(
                 select(LearningRecommendation).where(
                     LearningRecommendation.organization_id == user.organization_id,
@@ -1267,26 +1859,15 @@ def submit_assessment_attempt(
                 )
             )
             if existing_rec is None:
-                matching_module = db.scalar(
-                    select(TrainingModule)
-                    .where(
-                        TrainingModule.organization_id == user.organization_id,
-                        TrainingModule.competency_key == comp_key,
-                        TrainingModule.is_active.is_(True),
-                    )
-                    .limit(1)
-                )
-                priority = "HIGH" if comp_score < 55.0 else "MEDIUM"
-                comp_label = COMPETENCY_MAP[comp_key].label
                 rec = LearningRecommendation(
                     organization_id=user.organization_id,
                     user_id=user.id,
                     competency_key=comp_key,
                     recommended_module_id=matching_module.id if matching_module else None,
-                    reason=(
-                        f"{comp_label} scored {comp_score}% (target >= 75%). "
-                        "Watch the video lesson and pass the Skill Mastery Test."
-                    ),
+                    recommended_assessment_id=matching_exam.id if matching_exam else None,
+                    reason=ai_reason,
+                    ai_summary=ai_study,
+                    ai_provider=ai_analysis.get("provider"),
                     priority=priority,
                     status="OPEN",
                 )
@@ -1299,10 +1880,24 @@ def submit_assessment_attempt(
                     activity_type="RECOMMENDATION_CREATED",
                     reference_type="RECOMMENDATION",
                     reference_id=str(rec.id),
-                    title=f"Recommended focus on {comp_label}",
-                    details={"competency_key": comp_key, "score": comp_score, "priority": priority},
+                    title=f"AI recommended focus on {comp_label}",
+                    details={
+                        "competency_key": comp_key,
+                        "score": comp_score,
+                        "priority": priority,
+                        "provider": ai_analysis.get("provider"),
+                    },
                     occurred_at=now,
                 )
+            else:
+                existing_rec.priority = priority
+                existing_rec.reason = ai_reason
+                existing_rec.ai_summary = ai_study
+                existing_rec.ai_provider = ai_analysis.get("provider")
+                if matching_module:
+                    existing_rec.recommended_module_id = matching_module.id
+                if matching_exam:
+                    existing_rec.recommended_assessment_id = matching_exam.id
         else:
             open_recs = list(
                 db.scalars(
@@ -1354,7 +1949,7 @@ def submit_assessment_attempt(
 
 
 def list_employee_modules(db: Session, user: User) -> list[ModuleAssignment]:
-    """List training module assignments for the current employee."""
+    """List training module assignments for the current employee in deterministic assignment order."""
     _ensure_org_starter_curriculum_if_empty(db, user)
     return list(
         db.scalars(
@@ -1364,7 +1959,7 @@ def list_employee_modules(db: Session, user: User) -> list[ModuleAssignment]:
                 ModuleAssignment.organization_id == user.organization_id,
                 ModuleAssignment.user_id == user.id,
             )
-            .order_by(ModuleAssignment.assigned_at.desc())
+            .order_by(ModuleAssignment.assigned_at.asc(), ModuleAssignment.id.asc())
         ).all()
     )
 
@@ -1487,6 +2082,7 @@ def complete_module_assignment(
     )
     for rec in open_recs:
         rec.status = "COMPLETED"
+        rec_label = get_competency_label(db, user.organization_id, rec.competency_key)
         record_employee_activity(
             db,
             organization_id=user.organization_id,
@@ -1494,7 +2090,7 @@ def complete_module_assignment(
             activity_type="RECOMMENDATION_ACTED",
             reference_type="RECOMMENDATION",
             reference_id=str(rec.id),
-            title=f"Completed recommended training for {COMPETENCY_MAP[rec.competency_key].label}",
+            title=f"Completed recommended training for {rec_label}",
             details={"status": "COMPLETED"},
             occurred_at=now,
         )
@@ -1696,8 +2292,22 @@ def submit_module_quiz(
                 detail="Please answer every quiz question before submitting.",
             )
         ans_item = ans_map[qid]
-        q_kind = str(q.get("type") or "mcq").lower()
-        q_meta = q.get("metadata") or {}
+        q_kind = str(q.get("type") or q.get("question_type") or "mcq").lower()
+        q_meta = {
+            **(q.get("metadata") or {}),
+            **{
+                k: q[k]
+                for k in (
+                    "rubric_groups",
+                    "forbidden_patterns",
+                    "min_words",
+                    "correct_indices",
+                    "sample_answer",
+                    "min_length",
+                )
+                if k in q
+            },
+        }
         is_correct, awarded, feedback, normalized_idx = _evaluate_question_answer(
             q_type=q_kind,
             options=q.get("options") or [],
@@ -1786,6 +2396,7 @@ def get_assessment_attempt_review(
             detail="Submitted assessment attempt not found.",
         )
 
+    label_map = get_competency_label_map(db, user.organization_id)
     resp_by_qid = {r.question_id: r for r in attempt.responses}
     question_reviews = []
     for q in attempt.assessment.questions:
@@ -1795,9 +2406,9 @@ def get_assessment_attempt_review(
             {
                 "question_id": q.id,
                 "competency_key": q.competency_key,
-                "competency_label": COMPETENCY_MAP[q.competency_key].label
-                if q.competency_key in COMPETENCY_MAP
-                else q.competency_key,
+                "competency_label": label_map.get(
+                    q.competency_key, q.competency_key.replace("_", " ").title()
+                ),
                 "question_type": q.question_type or "mcq",
                 "prompt_text": q.prompt_text,
                 "snippet": q_meta.get("snippet"),
@@ -1827,6 +2438,8 @@ def get_assessment_attempt_review(
         "status": attempt.status,
         "assessment_id": attempt.assessment_id,
         "assessment_title": attempt.assessment.title,
+        "is_universal": bool(attempt.assessment.is_universal),
+        "target_competency_key": attempt.assessment.target_competency_key,
         "passing_score": attempt.assessment.passing_score,
         "passed": score_val >= attempt.assessment.passing_score,
         "certificate_earned": cert_earned,
@@ -1836,6 +2449,7 @@ def get_assessment_attempt_review(
         "attempt_number": attempt.attempt_number,
         "total_score": attempt.total_score,
         "competency_scores": attempt.competency_scores_json or {},
+        "ai_analysis": attempt.ai_analysis_json,
         "submitted_at": attempt.submitted_at,
         "question_reviews": question_reviews,
     }
@@ -1852,7 +2466,7 @@ def record_game_attempt(
     total_count: int,
 ) -> GameAttempt:
     """Record a completed skill game attempt and engagement XP (not competency proof)."""
-    comp_key = validate_competency_key(competency_key)
+    comp_key = validate_competency_key(competency_key, db=db, org_id=user.organization_id)
     if total_count <= 0 or correct_count < 0 or correct_count > total_count:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -2050,6 +2664,7 @@ def update_recommendation_status(
 
     rec.status = normalized
     now = datetime.now(timezone.utc)
+    rec_label = get_competency_label(db, user.organization_id, rec.competency_key)
     record_employee_activity(
         db,
         organization_id=user.organization_id,
@@ -2057,7 +2672,7 @@ def update_recommendation_status(
         activity_type="RECOMMENDATION_ACTED",
         reference_type="RECOMMENDATION",
         reference_id=str(rec.id),
-        title=f"Updated recommendation for {COMPETENCY_MAP[rec.competency_key].label} to {normalized}",
+        title=f"Updated recommendation for {rec_label} to {normalized}",
         details={"status": normalized},
         occurred_at=now,
     )

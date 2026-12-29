@@ -13,6 +13,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    LargeBinary,
     String,
     Text,
     UniqueConstraint,
@@ -52,6 +53,10 @@ class Assessment(Base):
     estimated_minutes: Mapped[int] = mapped_column(Integer, nullable=False, default=15)
     cover_image_url: Mapped[str | None] = mapped_column(String(512), nullable=True)
     passing_score: Mapped[float] = mapped_column(Float, nullable=False, default=70.0)
+    is_universal: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    target_competency_key: Mapped[str | None] = mapped_column(
+        String(64), nullable=True
+    )
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     created_by: Mapped[uuid.UUID | None] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
@@ -205,6 +210,7 @@ class AssessmentAttempt(Base):
     competency_scores_json: Mapped[dict[str, float] | None] = mapped_column(
         JSON, nullable=True
     )
+    ai_analysis_json: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     started_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
@@ -561,7 +567,14 @@ class LearningRecommendation(Base):
         ForeignKey("training_modules.id", ondelete="SET NULL"),
         nullable=True,
     )
+    recommended_assessment_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("assessments.id", ondelete="SET NULL"),
+        nullable=True,
+    )
     reason: Mapped[str] = mapped_column(Text, nullable=False)
+    ai_summary: Mapped[str | None] = mapped_column(Text, nullable=True)
+    ai_provider: Mapped[str | None] = mapped_column(String(32), nullable=True)
     priority: Mapped[str] = mapped_column(String(16), nullable=False, default="MEDIUM")
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="OPEN")
     created_at: Mapped[datetime] = mapped_column(
@@ -575,6 +588,9 @@ class LearningRecommendation(Base):
     )
 
     module: Mapped["TrainingModule | None"] = relationship()
+    assessment: Mapped["Assessment | None"] = relationship(
+        foreign_keys=[recommended_assessment_id]
+    )
 
 
 class EmployeeActivity(Base):
@@ -621,3 +637,74 @@ class EmployeeActivity(Base):
     )
 
     user: Mapped["User"] = relationship()
+
+
+class OrganizationCompetency(Base):
+    """Custom or extended skill/competency defined by an organization across any domain."""
+
+    __tablename__ = "organization_competencies"
+    __table_args__ = (
+        UniqueConstraint(
+            "organization_id", "key", name="uq_org_competency_key"
+        ),
+        Index("ix_org_competencies_org_active", "organization_id", "is_active"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("organizations.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    key: Mapped[str] = mapped_column(String(64), nullable=False)
+    label: Mapped[str] = mapped_column(String(150), nullable=False)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    category: Mapped[str] = mapped_column(String(64), nullable=False, default="GENERAL")
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    created_by: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class LearningMaterial(Base):
+    """Uploaded study document/file (PDF, TXT, MD, DOCX, PPTX) stored inside PostgreSQL."""
+
+    __tablename__ = "learning_materials"
+    __table_args__ = (
+        Index("ix_learning_materials_org_mod", "organization_id", "module_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("organizations.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    module_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("training_modules.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    title: Mapped[str] = mapped_column(String(255), nullable=False)
+    file_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    content_type: Mapped[str] = mapped_column(
+        String(120), nullable=False, default="application/octet-stream"
+    )
+    size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    content_bytes: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    uploaded_by: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )

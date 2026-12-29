@@ -161,8 +161,52 @@ export async function createOrgAssessment(payload) {
   return data;
 }
 
+export async function createOrgCompetency(payload) {
+  const { data } = await api.post('/api/learning/competencies', payload);
+  return data;
+}
+
+export async function deleteOrgCompetency(compKey) {
+  const { data } = await api.delete(`/api/learning/competencies/${encodeURIComponent(compKey)}`);
+  return data;
+}
+
+export async function fetchOrgMaterials(moduleId) {
+  const { data } = await api.get('/api/learning/materials', {
+    params: moduleId ? { module_id: moduleId } : undefined,
+  });
+  return data;
+}
+
+export async function uploadOrgMaterial(payload) {
+  const { data } = await api.post('/api/learning/materials', payload);
+  return data;
+}
+
+export async function deleteOrgMaterial(materialId) {
+  const { data } = await api.delete(`/api/learning/materials/${materialId}`);
+  return data;
+}
+
+export async function downloadMaterialBlob(materialId) {
+  const response = await api.get(`/api/learning/materials/${materialId}/download`, {
+    responseType: 'blob',
+  });
+  return response.data;
+}
+
 export async function assignOrgAssessment(assessmentId, payload) {
   const { data } = await api.post(`/api/learning/assessments/${assessmentId}/assign`, payload);
+  return data;
+}
+
+export async function assignAllOrgAssessment(assessmentId) {
+  const { data } = await api.post(`/api/learning/assessments/${assessmentId}/assign-all`);
+  return data;
+}
+
+export async function deleteOrgAssessment(assessmentId) {
+  const { data } = await api.delete(`/api/learning/assessments/${assessmentId}`);
   return data;
 }
 
@@ -178,6 +222,16 @@ export async function createOrgModule(payload) {
 
 export async function assignOrgModule(moduleId, payload) {
   const { data } = await api.post(`/api/learning/modules/${moduleId}/assign`, payload);
+  return data;
+}
+
+export async function assignAllOrgModule(moduleId) {
+  const { data } = await api.post(`/api/learning/modules/${moduleId}/assign-all`);
+  return data;
+}
+
+export async function deleteOrgModule(moduleId) {
+  const { data } = await api.delete(`/api/learning/modules/${moduleId}`);
   return data;
 }
 

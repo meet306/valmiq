@@ -123,6 +123,8 @@ def seed_organization_curriculum(
                 estimated_minutes=spec["estimated_minutes"],
                 cover_image_url=spec["cover_image_url"],
                 passing_score=spec["passing_score"],
+                is_universal=bool(spec.get("is_universal", False)),
+                target_competency_key=spec.get("target_competency_key"),
                 questions=spec["questions"],
                 record_audit=False,
             )
@@ -150,10 +152,14 @@ def seed_organization_curriculum(
             if (
                 existing_a.cover_image_url != spec["cover_image_url"]
                 or existing_a.passing_score != spec["passing_score"]
+                or existing_a.is_universal != bool(spec.get("is_universal", False))
+                or existing_a.target_competency_key != spec.get("target_competency_key")
             ):
                 existing_a.cover_image_url = spec["cover_image_url"]
                 existing_a.description = spec["description"]
                 existing_a.passing_score = spec["passing_score"]
+                existing_a.is_universal = bool(spec.get("is_universal", False))
+                existing_a.target_competency_key = spec.get("target_competency_key")
                 db.commit()
 
             # If unattempted, safely upgrade questions to our interactive typing/multi-select set.

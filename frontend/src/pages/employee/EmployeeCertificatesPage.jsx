@@ -67,7 +67,10 @@ export default function EmployeeCertificatesPage() {
 
   const earnedCerts = assessments.filter((a) => (a.latest_score || 0) >= 80);
   const upcomingCerts = assessments.filter(
-    (a) => (a.latest_score || 0) < 80 && !a.title.toLowerCase().includes('diagnostic')
+    (a) =>
+      (a.latest_score || 0) < 80 &&
+      !a.is_universal &&
+      !a.title.toLowerCase().includes('diagnostic')
   );
 
   const badges = analytics?.gamification?.badge_catalog || [];

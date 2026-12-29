@@ -573,7 +573,9 @@ def test_curriculum_seeder_module_quiz_review_and_leaderboard(analytics_env) -> 
         assert mods_res.status_code == 200
         mods = mods_res.json()
         assert len(mods) == 8
-        first_mod = mods[0]
+        first_mod = next(
+            m for m in mods if m["title"] == "Prompt Architecture & Structured Outputs"
+        )
         assert len(first_mod["lessons"]) == 3
         assert len(first_mod["quiz_questions"]) == 4
         assert "youtube-nocookie.com/embed/" in (first_mod["video_url"] or "")

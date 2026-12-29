@@ -74,40 +74,51 @@ export default function EmployeeOverviewPage() {
 
   const gapSkills = skillStates.filter((s) => s.isGap);
   const masteredCount = skillStates.filter((s) => s.mastered).length;
-  const allMastered = skillStates.length === 8 && masteredCount === 8;
+  const totalSkillsCount = skillStates.length || 0;
+  const allMastered = totalSkillsCount > 0 && masteredCount === totalSkillsCount;
+  const totalModulesCount = (modules || []).length;
+  const pendingUniversal = (assessments || []).find(
+    (a) => a.is_universal && (a.attempts_count || 0) === 0
+  );
+  const aiAnalysis = data?.latest_ai_analysis || null;
+  const recommendations = (data?.recommendations || []).filter(
+    (r) => r.status !== 'DISMISSED'
+  );
 
   const certCount = (assessments || []).filter((a) => (a.latest_score || 0) >= 80).length;
   const gam = data?.gamification || {};
   const unlockedBadges = (gam.badge_catalog || []).filter((b) => b.unlocked);
 
   let nextStep = {
-    pill: 'Step 1 of 3 · Baseline Check',
-    title: 'Take your 18-minute skill check first',
-    desc: 'Answer 16 short hands-on tasks so Velmiq can find which AI skills you already know and which courses will help most.',
-    cta: 'Start Baseline Check',
+    pill: 'Step 1 of 3 · Universal Skill Check',
+    title: pendingUniversal
+      ? `Start with ${pendingUniversal.title}`
+      : 'Take your assigned baseline check first',
+    desc: 'Complete this diagnostic so Velmiq can analyze your answers, detect any skill gaps, and build a targeted course & exam plan.',
+    cta: 'Start Universal Test',
     to: '/employee/assessments',
   };
   if (assessDone && gapSkills.length > 0) {
     nextStep = {
       pill: `Step 2 of 3 · ${gapSkills.length} Skill Gap(s) Found`,
       title: `Next up: ${gapSkills[0].label}`,
-      desc: `You scored ${gapSkills[0].score}% on this skill. Watch the short YouTube lesson and pass its practice test to level up.`,
-      cta: 'Open Video Course',
+      desc: `You scored ${gapSkills[0].score}% on this skill. Study the assigned video & files and pass its practice test before certification.`,
+      cta: 'Open Recommended Course',
       to: `/employee/courses?skill=${gapSkills[0].key}`,
     };
   } else if (assessDone && !allMastered) {
     nextStep = {
-      pill: `Step 2 of 3 · ${masteredCount} of 8 Skills Ready`,
-      title: 'Finish your remaining video courses',
-      desc: 'Complete each remaining video lesson and short skill test to master all 8 workplace AI skills.',
-      cta: 'Continue Video Courses',
+      pill: `Step 2 of 3 · ${masteredCount} of ${totalSkillsCount} Skills Ready`,
+      title: 'Finish your remaining courses',
+      desc: `Complete each remaining lesson, study guide, and mastery check to build readiness across all ${totalSkillsCount} workplace skills.`,
+      cta: 'Continue Courses',
       to: '/employee/courses',
     };
   } else if (allMastered) {
     nextStep = {
-      pill: 'All 8 Skills Complete',
-      title: 'Great job — all 8 AI skills mastered',
-      desc: 'Test your speed in the Skill Arena, check your certificates, or see your rank on the team leaderboard.',
+      pill: `All ${totalSkillsCount} Skills Complete`,
+      title: `Great job — all ${totalSkillsCount} skills mastered`,
+      desc: 'Test your speed in the Skill Arena, download your certificates, or check your rank on the team leaderboard.',
       cta: 'View Certificates',
       to: '/employee/certificates',
     };
@@ -188,12 +199,14 @@ export default function EmployeeOverviewPage() {
                 <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                   <div className="text-xs font-medium text-slate-500">Skills Ready</div>
                   <div className="mt-1.5 text-3xl font-extrabold tabular-nums text-slate-900">
-                    {masteredCount}/8
+                    {masteredCount}/{totalSkillsCount}
                   </div>
                   <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
                     <div
                       className="h-full rounded-full bg-emerald-500 transition-all"
-                      style={{ width: `${(masteredCount / 8) * 100}%` }}
+                      style={{
+                        width: `${totalSkillsCount ? (masteredCount / totalSkillsCount) * 100 : 0}%`,
+                      }}
                     />
                   </div>
                 </div>
@@ -285,7 +298,7 @@ export default function EmployeeOverviewPage() {
                   <div className="mt-3 text-xs font-semibold text-blue-700">
                     {gapSkills.length > 0
                       ? `${gapSkills.length} priority gap course(s) →`
-                      : `${modDoneCount}/8 courses completed →`}
+                      : `${modDoneCount}/${totalModulesCount} courses completed →`}
                   </div>
                 </Link>
 
@@ -311,15 +324,115 @@ export default function EmployeeOverviewPage() {
                 </Link>
               </div>
 
-              {/* Clean Full-Width 8-Skill Progress Grid */}
+              {/* Personalized Skill-Gap Coach & Recommendations */}
+              {(aiAnalysis || recommendations.length > 0) && (
+                <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4">
+                    <div>
+                      <h3 className="text-base font-bold text-slate-900">
+                        Personalized Skill-Gap &amp; Study Plan
+                      </h3>
+                      <p className="text-xs text-slate-500">
+                        {aiAnalysis?.provider === 'groq'
+                          ? 'Generated from your latest assessment using Velmiq AI Coach (Groq).'
+                          : 'Generated directly from your latest competency rubric scores.'}
+                      </p>
+                    </div>
+                    <Link
+                      to="/employee/assessments"
+                      className="text-xs font-semibold text-blue-600 hover:underline"
+                    >
+                      View Test Review →
+                    </Link>
+                  </div>
+
+                  {aiAnalysis?.overall_summary && (
+                    <div className="mt-4 rounded-xl border border-blue-100 bg-blue-50/50 p-4 text-sm text-slate-800">
+                      {aiAnalysis.overall_summary}
+                    </div>
+                  )}
+
+                  {aiAnalysis?.skill_gaps?.length > 0 ? (
+                    <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
+                      {aiAnalysis.skill_gaps.map((gap) => (
+                        <div
+                          key={gap.competency_key}
+                          className="flex flex-col justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50/30 p-4"
+                        >
+                          <div>
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-sm font-bold text-slate-900">
+                                {gap.competency_label || gap.competency_key}
+                              </span>
+                              <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-bold text-amber-800">
+                                {gap.score}% · {gap.priority || 'GAP'}
+                              </span>
+                            </div>
+                            <p className="mt-1.5 text-xs text-slate-700">{gap.gap_reason}</p>
+                            {gap.study_plan && (
+                              <p className="mt-1 text-xs font-medium text-slate-800">
+                                Next: {gap.study_plan}
+                              </p>
+                            )}
+                          </div>
+                          <div className="flex flex-wrap gap-2">
+                            {gap.recommended_module_id && (
+                              <Link
+                                to={`/employee/courses?skill=${gap.competency_key}`}
+                                className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700"
+                              >
+                                Open Course →
+                              </Link>
+                            )}
+                            {gap.recommended_assessment_id && (
+                              <Link
+                                to="/employee/assessments"
+                                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                              >
+                                Certification Exam
+                              </Link>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    recommendations.length > 0 && (
+                      <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
+                        {recommendations.slice(0, 4).map((rec) => (
+                          <div
+                            key={rec.id}
+                            className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4"
+                          >
+                            <div className="min-w-0">
+                              <div className="text-xs font-bold text-slate-900">
+                                {rec.competency_label}
+                              </div>
+                              <div className="mt-0.5 text-xs text-slate-600">{rec.reason}</div>
+                            </div>
+                            <Link
+                              to={`/employee/courses?skill=${rec.competency_key}`}
+                              className="shrink-0 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700"
+                            >
+                              Study →
+                            </Link>
+                          </div>
+                        ))}
+                      </div>
+                    )
+                  )}
+                </div>
+              )}
+
+              {/* Clean Full-Width Dynamic Skill Progress Grid */}
               <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4">
                   <div>
                     <h3 className="text-base font-bold text-slate-900">
-                      Your 8 Workplace AI Skills
+                      Your {totalSkillsCount} Workplace Skills
                     </h3>
                     <p className="text-xs text-slate-500">
-                      Complete the video course + test or score 80%+ on the exam to master each skill.
+                      Complete the course + test or score 80%+ on the certification exam to master each skill.
                     </p>
                   </div>
                   <Link

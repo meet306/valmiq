@@ -13,8 +13,10 @@ from app.models.learning import (
     EmployeeGamificationProfile,
     EmployeeSkillSnapshot,
     GameAttempt,
+    LearningMaterial,
     LearningRecommendation,
     ModuleAssignment,
+    OrganizationCompetency,
     TrainingModule,
 )
 from app.models.organization import Department, Organization, OrganizationStatus
@@ -36,9 +38,11 @@ __all__ = [
     "EmployeeSkillSnapshot",
     "GameAttempt",
     "InvitationToken",
+    "LearningMaterial",
     "LearningRecommendation",
     "ModuleAssignment",
     "Organization",
+    "OrganizationCompetency",
     "OrganizationStatus",
     "PasswordResetToken",
     "Permission",

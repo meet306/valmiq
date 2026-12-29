@@ -36,7 +36,9 @@ from app.services.learning_service import (
     BADGE_CATALOG,
     COMPETENCIES,
     COMPETENCY_MAP,
+    get_competency_label_map,
     get_level_metadata,
+    get_org_competency_catalog,
 )
 
 _METRIC_DEFINITIONS: dict[str, str] = {
@@ -113,17 +115,21 @@ def _compute_user_competency_core(
         db.scalars(attempt_stmt.order_by(AssessmentAttempt.submitted_at.desc())).all()
     )
 
+    org_comps = get_org_competency_catalog(db, org_id)
+
     if not attempts:
         empty_competencies = [
             {
-                "key": comp.key,
-                "label": comp.label,
-                "description": comp.description,
+                "key": comp["key"],
+                "label": comp["label"],
+                "description": comp.get("description") or "",
+                "category": comp.get("category") or "GENERAL",
+                "is_custom": bool(comp.get("is_custom", False)),
                 "score": None,
                 "assessed": False,
                 "questions_answered": 0,
             }
-            for comp in COMPETENCIES
+            for comp in org_comps
         ]
         return {
             "attempts": [],
@@ -132,7 +138,7 @@ def _compute_user_competency_core(
             "assessment_status": "UNASSESSED",
             "velmiq_score": None,
             "competencies": empty_competencies,
-            "competency_map": {c.key: None for c in COMPETENCIES},
+            "competency_map": {c["key"]: None for c in org_comps},
         }
 
     attempt_ids = [a.id for a in attempts]
@@ -157,34 +163,58 @@ def _compute_user_competency_core(
     competency_items: list[dict[str, Any]] = []
     competency_map: dict[str, float | None] = {}
     assessed_scores: list[float] = []
+    known_keys = {c["key"] for c in org_comps}
 
-    for comp in COMPETENCIES:
-        if comp.key in buckets and buckets[comp.key][1] > 0:
-            score = round((buckets[comp.key][0] / buckets[comp.key][1]) * 100.0, 2)
+    for comp in org_comps:
+        ckey = comp["key"]
+        if ckey in buckets and buckets[ckey][1] > 0:
+            score = round((buckets[ckey][0] / buckets[ckey][1]) * 100.0, 2)
             assessed_scores.append(score)
             competency_items.append(
                 {
-                    "key": comp.key,
-                    "label": comp.label,
-                    "description": comp.description,
+                    "key": ckey,
+                    "label": comp["label"],
+                    "description": comp.get("description") or "",
+                    "category": comp.get("category") or "GENERAL",
+                    "is_custom": bool(comp.get("is_custom", False)),
                     "score": score,
                     "assessed": True,
-                    "questions_answered": q_counts.get(comp.key, 0),
+                    "questions_answered": q_counts.get(ckey, 0),
                 }
             )
-            competency_map[comp.key] = score
+            competency_map[ckey] = score
         else:
             competency_items.append(
                 {
-                    "key": comp.key,
-                    "label": comp.label,
-                    "description": comp.description,
+                    "key": ckey,
+                    "label": comp["label"],
+                    "description": comp.get("description") or "",
+                    "category": comp.get("category") or "GENERAL",
+                    "is_custom": bool(comp.get("is_custom", False)),
                     "score": None,
                     "assessed": False,
                     "questions_answered": 0,
                 }
             )
-            competency_map[comp.key] = None
+            competency_map[ckey] = None
+
+    for extra_key, vals in buckets.items():
+        if extra_key not in known_keys and vals[1] > 0:
+            score = round((vals[0] / vals[1]) * 100.0, 2)
+            assessed_scores.append(score)
+            competency_items.append(
+                {
+                    "key": extra_key,
+                    "label": extra_key.replace("_", " ").title(),
+                    "description": "",
+                    "category": "CUSTOM",
+                    "is_custom": True,
+                    "score": score,
+                    "assessed": True,
+                    "questions_answered": q_counts.get(extra_key, 0),
+                }
+            )
+            competency_map[extra_key] = score
 
     assessed_count = len(assessed_scores)
     velmiq_score = (
@@ -310,7 +340,10 @@ def get_employee_analytics(
     recommendations = list(
         db.scalars(
             select(LearningRecommendation)
-            .options(selectinload(LearningRecommendation.module))
+            .options(
+                selectinload(LearningRecommendation.module),
+                selectinload(LearningRecommendation.assessment),
+            )
             .where(
                 LearningRecommendation.organization_id == org_id,
                 LearningRecommendation.user_id == target_user.id,
@@ -318,6 +351,7 @@ def get_employee_analytics(
             .order_by(LearningRecommendation.created_at.desc())
         ).all()
     )
+    label_map = get_competency_label_map(db, org_id)
 
     # Recent activity timeline.
     act_stmt = select(EmployeeActivity).where(
@@ -399,11 +433,9 @@ def get_employee_analytics(
                     "game_key": g.game_key,
                     "game_title": g.game_title,
                     "competency_key": g.competency_key,
-                    "competency_label": COMPETENCY_MAP.get(
-                        g.competency_key
-                    ).label
-                    if g.competency_key in COMPETENCY_MAP
-                    else g.competency_key,
+                    "competency_label": label_map.get(
+                        g.competency_key, g.competency_key
+                    ),
                     "accuracy_percent": g.accuracy_percent,
                     "correct_count": g.correct_count,
                     "total_count": g.total_count,
@@ -462,18 +494,28 @@ def get_employee_analytics(
             ],
             "badge_catalog": badge_catalog,
         },
+        "latest_ai_analysis": next(
+            (a.ai_analysis_json for a in core["attempts"] if a.ai_analysis_json),
+            None,
+        ),
         "recommendations": [
             {
                 "id": r.id,
                 "competency_key": r.competency_key,
-                "competency_label": COMPETENCY_MAP[r.competency_key].label
-                if r.competency_key in COMPETENCY_MAP
-                else r.competency_key,
+                "competency_label": label_map.get(
+                    r.competency_key, r.competency_key
+                ),
                 "recommended_module_id": r.recommended_module_id,
                 "recommended_module_title": (
                     r.module.title if r.module else None
                 ),
+                "recommended_assessment_id": r.recommended_assessment_id,
+                "recommended_assessment_title": (
+                    r.assessment.title if r.assessment else None
+                ),
                 "reason": r.reason,
+                "ai_summary": r.ai_summary,
+                "ai_provider": r.ai_provider,
                 "priority": r.priority,
                 "status": r.status,
                 "created_at": r.created_at,
@@ -688,8 +730,9 @@ def get_organization_analytics(
     )
 
     # Per-employee computation via single core helper.
+    org_comps = get_org_competency_catalog(db, org.id)
     employee_records: list[dict[str, Any]] = []
-    comp_score_lists: dict[str, list[float]] = {c.key: [] for c in COMPETENCIES}
+    comp_score_lists: dict[str, list[float]] = {c["key"]: [] for c in org_comps}
     assessed_velmiq_scores: list[float] = []
     assessed_count = 0
     insufficient_count = 0
@@ -715,7 +758,7 @@ def get_organization_analytics(
 
         for c_key, c_score in core["competency_map"].items():
             if c_score is not None:
-                comp_score_lists[c_key].append(c_score)
+                comp_score_lists.setdefault(c_key, []).append(c_score)
 
         emp_mods = mod_by_user.get(emp.id, [])
         emp_mods_done = sum(1 for m in emp_mods if m.status == "COMPLETED")
@@ -758,13 +801,14 @@ def get_organization_analytics(
 
     competency_distribution = []
     skill_gaps = []
-    for comp in COMPETENCIES:
-        scores = comp_score_lists[comp.key]
+    for comp in org_comps:
+        c_key = comp["key"]
+        scores = comp_score_lists.get(c_key, [])
         avg_val = round(sum(scores) / len(scores), 2) if scores else None
         is_gap = avg_val is not None and avg_val < 70.0
         entry = {
-            "key": comp.key,
-            "label": comp.label,
+            "key": c_key,
+            "label": comp["label"],
             "average_score": avg_val,
             "assessed_employees": len(scores),
             "is_skill_gap": is_gap,
@@ -782,13 +826,14 @@ def get_organization_analytics(
             r["velmiq_score"] for r in dept_emps if r["velmiq_score"] is not None
         ]
         dept_comp_avgs: dict[str, float | None] = {}
-        for comp in COMPETENCIES:
+        for comp in org_comps:
+            c_key = comp["key"]
             vals = [
-                r["competency_scores"][comp.key]
+                r["competency_scores"].get(c_key)
                 for r in dept_emps
-                if r["competency_scores"][comp.key] is not None
+                if r["competency_scores"].get(c_key) is not None
             ]
-            dept_comp_avgs[comp.key] = (
+            dept_comp_avgs[c_key] = (
                 round(sum(vals) / len(vals), 2) if vals else None
             )
 
@@ -1051,6 +1096,7 @@ def export_organization_analytics_csv(
         include_individual_details=include_individual_details,
     )
 
+    org_comps = get_org_competency_catalog(db, org.id)
     output = io.StringIO()
     writer = csv.writer(output)
 
@@ -1065,7 +1111,7 @@ def export_organization_analytics_csv(
             "Submitted Assessments",
             "Modules Completed",
             "Requires Training",
-            *[c.label for c in COMPETENCIES],
+            *[c["label"] for c in org_comps],
         ]
         writer.writerow(headers)
         for emp in analytics["employee_summaries"]:
@@ -1084,11 +1130,11 @@ def export_organization_analytics_csv(
                     "Yes" if emp["requires_training"] else "No",
                     *[
                         _sanitize_csv_cell(
-                            emp["competency_scores"].get(c.key)
-                            if emp["competency_scores"].get(c.key) is not None
+                            emp["competency_scores"].get(c["key"])
+                            if emp["competency_scores"].get(c["key"]) is not None
                             else "N/A"
                         )
-                        for c in COMPETENCIES
+                        for c in org_comps
                     ],
                 ]
             )
@@ -1100,7 +1146,7 @@ def export_organization_analytics_csv(
                 "Assessed Employees",
                 "Unassessed Employees",
                 "Average Velmiq Score",
-                *[c.label for c in COMPETENCIES],
+                *[c["label"] for c in org_comps],
             ]
         )
         for dept in analytics["department_comparisons"]:
@@ -1117,11 +1163,11 @@ def export_organization_analytics_csv(
                     ),
                     *[
                         _sanitize_csv_cell(
-                            dept["competency_averages"].get(c.key)
-                            if dept["competency_averages"].get(c.key) is not None
+                            dept["competency_averages"].get(c["key"])
+                            if dept["competency_averages"].get(c["key"]) is not None
                             else "N/A"
                         )
-                        for c in COMPETENCIES
+                        for c in org_comps
                     ],
                 ]
             )

@@ -1,9 +1,9 @@
-"""Routes for assessments, training modules, practice games, and employee execution."""
+"""Routes for custom skills, study materials, assessments, training courses, games, and leaderboard."""
 
 from typing import Any
 import uuid
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -16,6 +16,8 @@ from app.models import Organization, User
 from app.schemas.learning import (
     AssessmentAssignRequest,
     AssessmentCreateRequest,
+    CompetencyCreateRequest,
+    MaterialUploadRequest,
     ModuleQuizSubmitRequest,
     RecommendationActionRequest,
     RecordGameAttemptRequest,
@@ -24,18 +26,27 @@ from app.schemas.learning import (
     TrainingModuleCreateRequest,
 )
 from app.services.learning_service import (
-    COMPETENCIES,
+    assign_assessment_to_all_employees,
     assign_assessment_to_users,
+    assign_module_to_all_employees,
     assign_training_module_to_users,
     complete_module_assignment,
     complete_module_lesson,
     create_assessment,
+    create_org_competency,
     create_training_module,
+    delete_assessment,
+    delete_learning_material,
+    delete_org_competency,
+    delete_training_module,
     get_assessment_attempt_review,
+    get_learning_material,
+    get_org_competency_catalog,
     get_org_gamification_leaderboard,
     list_employee_assessments,
     list_employee_modules,
     list_org_assessments,
+    list_org_materials,
     list_org_training_modules,
     record_game_attempt,
     start_assessment_attempt,
@@ -43,20 +54,158 @@ from app.services.learning_service import (
     submit_assessment_attempt,
     submit_module_quiz,
     update_recommendation_status,
+    upload_learning_material,
 )
-
 from app.services.seed_service import seed_organization_curriculum
 
 router = APIRouter(prefix="/api/learning", tags=["Learning & Assessments"])
 
 
+# --- Dynamic Organization Competencies (AI & Any Domain) ---
+
+
 @router.get("/competencies")
-def get_competencies() -> list[dict[str, str]]:
-    """Return Velmiq's eight canonical AI competencies."""
+def get_competencies(
+    org: Organization = Depends(get_current_organization),
+    _: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> list[dict[str, Any]]:
+    """Return built-in competencies merged with any custom skills created by this org."""
+    return get_org_competency_catalog(db, org.id)
+
+
+@router.post("/competencies", status_code=status.HTTP_201_CREATED)
+def post_create_competency(
+    payload: CompetencyCreateRequest,
+    current_user: User = Depends(
+        require_permission("training.manage", "assessment.manage", require_all=False)
+    ),
+    org: Organization = Depends(get_current_organization),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Create a custom skill/competency in any domain (coding, sales, security, HR, etc.)."""
+    row = create_org_competency(
+        db,
+        current_user,
+        org.id,
+        label=payload.label,
+        key=payload.key,
+        description=payload.description,
+        category=payload.category,
+    )
+    return {
+        "id": str(row.id),
+        "key": row.key,
+        "label": row.label,
+        "description": row.description or "",
+        "category": row.category,
+        "is_custom": True,
+    }
+
+
+@router.delete("/competencies/{comp_key}")
+def delete_competency(
+    comp_key: str,
+    current_user: User = Depends(
+        require_permission("training.manage", "assessment.manage", require_all=False)
+    ),
+    org: Organization = Depends(get_current_organization),
+    db: Session = Depends(get_db),
+) -> dict[str, str]:
+    """Remove a custom competency from the organization's active skill catalog."""
+    delete_org_competency(db, current_user, org.id, comp_key)
+    return {"message": "Custom skill removed."}
+
+
+# --- Course Study Materials / Uploaded Files ---
+
+
+@router.get("/materials")
+def get_materials(
+    module_id: uuid.UUID | None = Query(default=None),
+    _: User = Depends(get_current_user),
+    org: Organization = Depends(get_current_organization),
+    db: Session = Depends(get_db),
+) -> list[dict[str, Any]]:
+    """List uploaded study files (PDF, TXT, Docs, Slides) scoped to the org."""
+    rows = list_org_materials(db, org.id, module_id=module_id)
     return [
-        {"key": c.key, "label": c.label, "description": c.description}
-        for c in COMPETENCIES
+        {
+            "id": str(m.id),
+            "module_id": str(m.module_id) if m.module_id else None,
+            "title": m.title,
+            "file_name": m.file_name,
+            "content_type": m.content_type,
+            "size_bytes": m.size_bytes,
+            "download_url": f"/api/learning/materials/{m.id}/download",
+            "created_at": m.created_at,
+        }
+        for m in rows
     ]
+
+
+@router.post("/materials", status_code=status.HTTP_201_CREATED)
+def post_upload_material(
+    payload: MaterialUploadRequest,
+    current_user: User = Depends(require_permission("training.manage")),
+    org: Organization = Depends(get_current_organization),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Upload a study file (PDF, TXT, Markdown, Docs) scoped to the organization."""
+    mat = upload_learning_material(
+        db,
+        current_user,
+        org.id,
+        title=payload.title,
+        file_name=payload.file_name,
+        content_type=payload.content_type,
+        content_base64=payload.content_base64,
+        module_id=payload.module_id,
+    )
+    return {
+        "id": str(mat.id),
+        "module_id": str(mat.module_id) if mat.module_id else None,
+        "title": mat.title,
+        "file_name": mat.file_name,
+        "content_type": mat.content_type,
+        "size_bytes": mat.size_bytes,
+        "download_url": f"/api/learning/materials/{mat.id}/download",
+        "created_at": mat.created_at,
+    }
+
+
+@router.get("/materials/{material_id}/download")
+def download_material(
+    material_id: uuid.UUID,
+    _: User = Depends(get_current_user),
+    org: Organization = Depends(get_current_organization),
+    db: Session = Depends(get_db),
+) -> Response:
+    """Download an uploaded learning material file inside the authenticated org."""
+    mat = get_learning_material(db, org.id, material_id)
+    return Response(
+        content=mat.content_bytes,
+        media_type=mat.content_type or "application/octet-stream",
+        headers={
+            "Content-Disposition": f'attachment; filename="{mat.file_name}"',
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+@router.delete("/materials/{material_id}")
+def remove_material(
+    material_id: uuid.UUID,
+    current_user: User = Depends(require_permission("training.manage")),
+    org: Organization = Depends(get_current_organization),
+    db: Session = Depends(get_db),
+) -> dict[str, str]:
+    """Delete an uploaded learning material file."""
+    delete_learning_material(db, current_user, org.id, material_id)
+    return {"message": "Learning file deleted."}
+
+
+# --- Assessments & Universal Tests ---
 
 
 @router.get("/assessments")
@@ -79,6 +228,8 @@ def get_org_assessments(
             "estimated_minutes": a.estimated_minutes,
             "cover_image_url": a.cover_image_url,
             "passing_score": a.passing_score,
+            "is_universal": bool(a.is_universal),
+            "target_competency_key": a.target_competency_key,
             "is_active": a.is_active,
             "question_count": len(a.questions),
             "competencies": sorted({q.competency_key for q in a.questions}),
@@ -95,7 +246,7 @@ def post_create_assessment(
     org: Organization = Depends(get_current_organization),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    """Create a new competency-mapped assessment inside the organization."""
+    """Create a universal test or competency-mapped certification exam inside the org."""
     assessment = create_assessment(
         db,
         current_user,
@@ -107,6 +258,9 @@ def post_create_assessment(
         estimated_minutes=payload.estimated_minutes,
         cover_image_url=payload.cover_image_url,
         passing_score=payload.passing_score,
+        is_universal=payload.is_universal,
+        target_competency_key=payload.target_competency_key,
+        assign_to_all_employees=payload.assign_to_all_employees,
         questions=[q.model_dump() for q in payload.questions],
     )
     return {
@@ -114,6 +268,8 @@ def post_create_assessment(
         "title": assessment.title,
         "description": assessment.description,
         "passing_score": assessment.passing_score,
+        "is_universal": bool(assessment.is_universal),
+        "target_competency_key": assessment.target_competency_key,
         "question_count": len(assessment.questions),
         "created_at": assessment.created_at,
     }
@@ -127,7 +283,7 @@ def post_assign_assessment(
     org: Organization = Depends(get_current_organization),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    """Assign an assessment to organization employees."""
+    """Assign an assessment to selected organization employees."""
     count = assign_assessment_to_users(
         db,
         current_user,
@@ -139,6 +295,36 @@ def post_assign_assessment(
     return {"assigned_count": count, "message": f"Assigned to {count} user(s)."}
 
 
+@router.post("/assessments/{assessment_id}/assign-all")
+def post_assign_assessment_all(
+    assessment_id: uuid.UUID,
+    current_user: User = Depends(require_permission("assessment.assign")),
+    org: Organization = Depends(get_current_organization),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Assign an assessment to all active employees in the organization."""
+    count = assign_assessment_to_all_employees(db, current_user, org.id, assessment_id)
+    return {
+        "assigned_count": count,
+        "message": f"Assigned to all active employees ({count} new assignment(s)).",
+    }
+
+
+@router.delete("/assessments/{assessment_id}")
+def remove_assessment(
+    assessment_id: uuid.UUID,
+    current_user: User = Depends(require_permission("assessment.manage")),
+    org: Organization = Depends(get_current_organization),
+    db: Session = Depends(get_db),
+) -> dict[str, str]:
+    """Delete an assessment inside the organization."""
+    delete_assessment(db, current_user, org.id, assessment_id)
+    return {"message": "Assessment deleted."}
+
+
+# --- Training Courses & Modules ---
+
+
 @router.get("/modules")
 def get_org_modules(
     _: User = Depends(
@@ -147,8 +333,22 @@ def get_org_modules(
     org: Organization = Depends(get_current_organization),
     db: Session = Depends(get_db),
 ) -> list[dict[str, Any]]:
-    """List organization training modules."""
+    """List organization training courses and attached learning materials."""
     modules = list_org_training_modules(db, org.id)
+    materials = list_org_materials(db, org.id)
+    mats_by_mod: dict[uuid.UUID, list[dict[str, Any]]] = {}
+    for m in materials:
+        if m.module_id:
+            mats_by_mod.setdefault(m.module_id, []).append(
+                {
+                    "id": str(m.id),
+                    "title": m.title,
+                    "file_name": m.file_name,
+                    "content_type": m.content_type,
+                    "size_bytes": m.size_bytes,
+                    "download_url": f"/api/learning/materials/{m.id}/download",
+                }
+            )
     return [
         {
             "id": m.id,
@@ -161,6 +361,7 @@ def get_org_modules(
             "video_duration_seconds": m.video_duration_seconds,
             "lessons_count": len(m.lessons_json or []),
             "quiz_count": len(m.quiz_json or []),
+            "materials": mats_by_mod.get(m.id, []),
             "estimated_minutes": m.estimated_minutes,
             "xp_reward": m.xp_reward,
             "is_active": m.is_active,
@@ -177,7 +378,7 @@ def post_create_module(
     org: Organization = Depends(get_current_organization),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    """Create a training module scoped to the organization."""
+    """Create a rich training course scoped to the organization."""
     module = create_training_module(
         db,
         current_user,
@@ -191,6 +392,8 @@ def post_create_module(
         video_duration_seconds=payload.video_duration_seconds,
         lessons=payload.lessons,
         quiz_questions=payload.quiz_questions,
+        material_ids=payload.material_ids,
+        assign_to_all_employees=payload.assign_to_all_employees,
         estimated_minutes=payload.estimated_minutes,
         xp_reward=payload.xp_reward,
     )
@@ -213,11 +416,38 @@ def post_assign_module(
     org: Organization = Depends(get_current_organization),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    """Assign a training module to organization employees."""
+    """Assign a training course to selected organization employees."""
     count = assign_training_module_to_users(
         db, current_user, org.id, module_id, payload.user_ids
     )
     return {"assigned_count": count, "message": f"Assigned to {count} user(s)."}
+
+
+@router.post("/modules/{module_id}/assign-all")
+def post_assign_module_all(
+    module_id: uuid.UUID,
+    current_user: User = Depends(require_permission("training.assign")),
+    org: Organization = Depends(get_current_organization),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Assign a training course to all active employees in the organization."""
+    count = assign_module_to_all_employees(db, current_user, org.id, module_id)
+    return {
+        "assigned_count": count,
+        "message": f"Assigned to all active employees ({count} new assignment(s)).",
+    }
+
+
+@router.delete("/modules/{module_id}")
+def remove_module(
+    module_id: uuid.UUID,
+    current_user: User = Depends(require_permission("training.manage")),
+    org: Organization = Depends(get_current_organization),
+    db: Session = Depends(get_db),
+) -> dict[str, str]:
+    """Delete a training course inside the organization."""
+    delete_training_module(db, current_user, org.id, module_id)
+    return {"message": "Training course deleted."}
 
 
 # --- Employee Execution Endpoints ---
@@ -261,7 +491,7 @@ def post_submit_attempt(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    """Submit and grade an assessment attempt."""
+    """Submit and grade an assessment attempt (running Groq AI skill-gap diagnosis)."""
     _ = org
     attempt = submit_assessment_attempt(
         db,
@@ -279,7 +509,7 @@ def get_attempt_review(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    """Return full question-by-question review and explanations for a submitted attempt."""
+    """Return full question-by-question review and AI gap diagnosis for a submitted attempt."""
     _ = org
     return get_assessment_attempt_review(db, current_user, attempt_id)
 
@@ -290,9 +520,22 @@ def get_my_modules(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> list[dict[str, Any]]:
-    """Return training modules assigned to the authenticated user."""
-    _ = org
+    """Return training courses + downloadable materials assigned to the authenticated user."""
     rows = list_employee_modules(db, current_user)
+    materials = list_org_materials(db, org.id)
+    mats_by_mod: dict[uuid.UUID, list[dict[str, Any]]] = {}
+    for m in materials:
+        if m.module_id:
+            mats_by_mod.setdefault(m.module_id, []).append(
+                {
+                    "id": str(m.id),
+                    "title": m.title,
+                    "file_name": m.file_name,
+                    "content_type": m.content_type,
+                    "size_bytes": m.size_bytes,
+                    "download_url": f"/api/learning/materials/{m.id}/download",
+                }
+            )
     return [
         {
             "assignment_id": r.id,
@@ -305,20 +548,25 @@ def get_my_modules(
             "video_url": r.module.video_url if r.module else None,
             "video_duration_seconds": r.module.video_duration_seconds if r.module else 300,
             "lessons": (r.module.lessons_json or []) if r.module else [],
+            "materials": mats_by_mod.get(r.module_id, []),
             "completed_lesson_ids": r.completed_lessons_json or [],
             "quiz_questions": [
                 {
                     "id": q.get("id"),
-                    "type": q.get("type") or "mcq",
+                    "type": q.get("type") or q.get("question_type") or "mcq",
                     "prompt": q.get("prompt"),
                     "options": q.get("options", []),
                     "snippet": (q.get("metadata") or {}).get("snippet"),
                     "placeholder": (q.get("metadata") or {}).get("placeholder"),
-                    "min_length": (q.get("metadata") or {}).get("min_length", 20),
+                    "min_length": (q.get("metadata") or {}).get(
+                        "min_length", q.get("min_length", 20)
+                    ),
                     "expected_count": len(
-                        (q.get("metadata") or {}).get("correct_indices") or []
+                        (q.get("metadata") or {}).get("correct_indices")
+                        or q.get("correct_indices")
+                        or []
                     )
-                    if (q.get("type") == "multi_select")
+                    if ((q.get("type") or q.get("question_type")) == "multi_select")
                     else None,
                     "image_url": q.get("image_url"),
                 }
@@ -440,7 +688,7 @@ def post_seed_curriculum(
     org: Organization = Depends(get_current_organization),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    """Idempotently load all 8 deep competency modules & 3 assessments into the org."""
+    """Idempotently load all 8 starter courses & assessments into the org."""
     result = seed_organization_curriculum(
         db, org_id=org.id, actor=current_user, assign_to_employees=True
     )
@@ -460,7 +708,7 @@ def get_leaderboard(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> list[dict[str, Any]]:
-    """Return engagement XP leaderboard for active members of the organization."""
+    """Return engagement XP leaderboard for active employees of the organization."""
     return get_org_gamification_leaderboard(db, org.id, current_user)
 
 

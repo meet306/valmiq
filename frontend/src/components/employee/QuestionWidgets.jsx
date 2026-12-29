@@ -19,12 +19,17 @@ export const SKILL_TO_CERT_CATEGORY = {
 };
 
 export function findMatchingCertExam(competencyKey, assessments) {
+  const list = assessments || [];
+  const exact = list.find(
+    (a) => a.target_competency_key && a.target_competency_key === competencyKey && !a.is_universal
+  );
+  if (exact) return exact;
   const targetCat = SKILL_TO_CERT_CATEGORY[competencyKey];
   if (targetCat) {
-    const match = (assessments || []).find((a) => a.category === targetCat);
+    const match = list.find((a) => !a.is_universal && a.category === targetCat);
     if (match) return match;
   }
-  return (assessments || [])[0] || null;
+  return list.find((a) => !a.is_universal) || list[0] || null;
 }
 
 export function QuestionTypeBadge({ type }) {

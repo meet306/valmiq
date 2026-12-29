@@ -178,11 +178,11 @@ export default function EmployeeAssessmentsPage() {
     }
   };
 
-  const baselineAssessment =
-    assessments.find((a) => a.title.toLowerCase().includes('diagnostic')) || null;
-  const skillExams = assessments.filter(
-    (a) => !baselineAssessment || a.assessment_id !== baselineAssessment.assessment_id
+  const universalTests = assessments.filter(
+    (a) => a.is_universal || a.title.toLowerCase().includes('diagnostic')
   );
+  const universalIdSet = new Set(universalTests.map((u) => u.assessment_id));
+  const skillExams = assessments.filter((a) => !universalIdSet.has(a.assessment_id));
 
   const filteredExams = skillExams.filter((item) => {
     if (filter === 'certified') return (item.latest_score || 0) >= 80;
@@ -510,6 +510,95 @@ export default function EmployeeAssessmentsPage() {
               </div>
             </div>
 
+            {attemptReview.ai_analysis && (
+              <div className="space-y-4 rounded-xl border border-blue-200 bg-blue-50/40 p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="text-sm font-bold text-slate-900">
+                      Skill-Gap Diagnosis &amp; Study Plan
+                    </div>
+                    <div className="text-[11px] text-slate-500">
+                      {attemptReview.ai_analysis.provider === 'groq'
+                        ? 'Analyzed by Velmiq AI Coach (Groq)'
+                        : 'Analyzed by Velmiq Competency Engine'}
+                    </div>
+                  </div>
+                </div>
+
+                {attemptReview.ai_analysis.overall_summary && (
+                  <p className="text-xs leading-relaxed text-slate-700">
+                    {attemptReview.ai_analysis.overall_summary}
+                  </p>
+                )}
+
+                {attemptReview.ai_analysis.skill_gaps?.length > 0 && (
+                  <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                    {attemptReview.ai_analysis.skill_gaps.map((gap) => {
+                      const matchedExam = gap.recommended_assessment_id
+                        ? assessments.find(
+                            (a) =>
+                              String(a.assessment_id) === String(gap.recommended_assessment_id)
+                          )
+                        : null;
+                      return (
+                        <div
+                          key={gap.competency_key}
+                          className="flex flex-col justify-between gap-2.5 rounded-xl border border-amber-200 bg-white p-4"
+                        >
+                          <div>
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-xs font-bold text-slate-900">
+                                {gap.competency_label || gap.competency_key}
+                              </span>
+                              <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                                {gap.score}% · {gap.priority || 'GAP'}
+                              </span>
+                            </div>
+                            <p className="mt-1 text-xs text-slate-600">{gap.gap_reason}</p>
+                            {gap.study_plan && (
+                              <p className="mt-1 text-xs font-medium text-slate-800">
+                                {gap.study_plan}
+                              </p>
+                            )}
+                          </div>
+                          <div className="flex flex-wrap gap-2">
+                            {gap.recommended_module_id && (
+                              <Link
+                                to={`/employee/courses?skill=${gap.competency_key}`}
+                                className="rounded-lg bg-blue-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-blue-700"
+                              >
+                                Open Course →
+                              </Link>
+                            )}
+                            {matchedExam && (
+                              <button
+                                type="button"
+                                onClick={() => handleStartAssessment(matchedExam)}
+                                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+                              >
+                                Start Cert Exam
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {attemptReview.ai_analysis.next_steps?.length > 0 && (
+                  <ul className="space-y-1 text-xs text-slate-700">
+                    {attemptReview.ai_analysis.next_steps.map((step, i) => (
+                      <li key={i} className="flex items-start gap-2">
+                        <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-blue-600" />
+                        <span>{step}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+
             <div className="space-y-4">
               {attemptReview.question_reviews.map((qr, idx) => (
                 <div
@@ -607,17 +696,20 @@ export default function EmployeeAssessmentsPage() {
             </div>
           ) : (
             <div className="space-y-6">
-              {/* Step 1 Baseline Diagnostic Card */}
-              {baselineAssessment && (
-                <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+              {/* Step 1 Universal Entry Diagnostic Tests */}
+              {universalTests.map((univItem) => (
+                <div
+                  key={univItem.assessment_id}
+                  className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
+                >
                   <div className="grid grid-cols-1 lg:grid-cols-12">
                     <div className="bg-slate-100 lg:col-span-4">
                       <img
                         src={
-                          baselineAssessment.cover_image_url ||
+                          univItem.cover_image_url ||
                           '/media/photos/baseline_diagnostic.jpg'
                         }
-                        alt={baselineAssessment.title}
+                        alt={univItem.title}
                         className="h-56 w-full object-cover lg:h-full"
                       />
                     </div>
@@ -625,49 +717,50 @@ export default function EmployeeAssessmentsPage() {
                       <div className="space-y-2.5">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <span className="rounded-full border border-blue-200 bg-blue-50 px-3 py-0.5 text-xs font-semibold text-blue-700">
-                            Step 1 · Baseline Skill Check
+                            Step 1 · Universal Skill Diagnostic
                           </span>
-                          {baselineAssessment.attempts_count > 0 && (
+                          {univItem.attempts_count > 0 && (
                             <span className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-0.5 text-xs font-bold text-emerald-700">
-                              Latest Score: {baselineAssessment.latest_score}%
+                              Latest Score: {univItem.latest_score}%
                             </span>
                           )}
                         </div>
                         <h2 className="text-xl font-bold text-slate-900">
-                          {baselineAssessment.title}
+                          {univItem.title}
                         </h2>
                         <p className="text-sm text-slate-600">
-                          Covers all 8 workplace AI skills in ~{baselineAssessment.estimated_minutes || 18} minutes using typing, data-safety cleanup, and real scenario questions.
+                          {univItem.description ||
+                            `Diagnostic check (~${univItem.estimated_minutes || 15} minutes) to measure strengths, detect skill gaps, and build your personalized course plan.`}
                         </p>
                       </div>
 
                       <div className="flex flex-wrap items-center gap-3 border-t border-slate-100 pt-4">
                         <button
                           type="button"
-                          onClick={() => handleStartAssessment(baselineAssessment)}
+                          onClick={() => handleStartAssessment(univItem)}
                           className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-blue-700"
                         >
                           <Play className="h-3.5 w-3.5" />
-                          {baselineAssessment.attempts_count > 0
-                            ? 'Retake Baseline Check'
-                            : 'Start Baseline Check'}
+                          {univItem.attempts_count > 0
+                            ? 'Retake Diagnostic'
+                            : 'Start Diagnostic Test'}
                         </button>
-                        {baselineAssessment.latest_attempt_id && (
+                        {univItem.latest_attempt_id && (
                           <button
                             type="button"
                             onClick={() =>
-                              handleOpenReview(baselineAssessment.latest_attempt_id)
+                              handleOpenReview(univItem.latest_attempt_id)
                             }
                             className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                           >
-                            Review Last Answers
+                            View AI Gap Report &amp; Answers
                           </button>
                         )}
                       </div>
                     </div>
                   </div>
                 </div>
-              )}
+              ))}
 
               {/* Skill Certification Exams */}
               <div className="space-y-4">

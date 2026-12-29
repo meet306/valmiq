@@ -53,6 +53,10 @@ class Settings(BaseSettings):
     BREVO_API_KEY: Optional[str] = None
     RESEND_API_KEY: Optional[str] = None
 
+    # Groq LLM API (Skill-Gap Diagnosis & Learning Recommendations)
+    GROQ_API_KEY: Optional[str] = None
+    GROQ_MODEL: str = "llama-3.3-70b-versatile"
+
     @property
     def is_production(self) -> bool:
         """Return True when running in production mode."""

@@ -9,6 +9,7 @@ import {
   CheckSquare,
   Clock,
   Copy,
+  Download,
   FileText,
   Keyboard,
   Lightbulb,
@@ -31,6 +32,7 @@ import { COURSE_CURRICULUM_EXTRAS } from '../../data/courseCurriculumData';
 import { extractApiError } from '../../services/api';
 import {
   completeMyModuleLesson,
+  downloadMaterialBlob,
   fetchMyAnalytics,
   fetchMyAssessments,
   fetchMyModules,
@@ -179,6 +181,22 @@ export default function EmployeeCoursesPage() {
       setTimeout(() => setCopiedTemplate(false), 2000);
     } catch {
       setCopiedTemplate(false);
+    }
+  };
+
+  const handleDownloadMaterial = async (mat) => {
+    try {
+      const blob = await downloadMaterialBlob(mat.id);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = mat.file_name || 'study-material';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setError(extractApiError(err));
     }
   };
 
@@ -518,7 +536,71 @@ export default function EmployeeCoursesPage() {
                       <p className="mt-2 text-sm leading-relaxed text-slate-700">{sec.body}</p>
                     </div>
                   ))}
+                  {!extras.readingSections?.length &&
+                    lessons
+                      .filter((l) => l.type !== 'video')
+                      .map((les) => (
+                        <div
+                          key={les.id}
+                          className="rounded-xl border border-slate-200 bg-slate-50/60 p-5 space-y-2"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <h4 className="text-sm font-bold text-slate-900">{les.title}</h4>
+                            {les.duration_minutes && (
+                              <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-semibold text-slate-600 border border-slate-200">
+                                ~{les.duration_minutes} min
+                              </span>
+                            )}
+                          </div>
+                          {les.summary && (
+                            <p className="whitespace-pre-line text-sm leading-relaxed text-slate-700">
+                              {les.summary}
+                            </p>
+                          )}
+                          {les.key_points?.length > 0 && (
+                            <ul className="mt-2 space-y-1 text-xs text-slate-700">
+                              {les.key_points.map((pt, i) => (
+                                <li key={i} className="flex items-start gap-2">
+                                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-blue-600" />
+                                  <span>{pt}</span>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </div>
+                      ))}
                 </div>
+
+                {activeModule.materials?.length > 0 && (
+                  <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-5">
+                    <div className="text-xs font-bold uppercase tracking-wider text-slate-700">
+                      Downloadable Study Materials ({activeModule.materials.length})
+                    </div>
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                      {activeModule.materials.map((mat) => (
+                        <button
+                          key={mat.id}
+                          type="button"
+                          onClick={() => handleDownloadMaterial(mat)}
+                          className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-left transition hover:border-blue-300 hover:bg-blue-50/40"
+                        >
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            <FileText className="h-4 w-4 shrink-0 text-blue-600" />
+                            <div className="min-w-0">
+                              <div className="truncate text-xs font-bold text-slate-900">
+                                {mat.title}
+                              </div>
+                              <div className="truncate text-[11px] text-slate-500">
+                                {mat.file_name}
+                              </div>
+                            </div>
+                          </div>
+                          <Download className="h-4 w-4 shrink-0 text-slate-500" />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
                 {playbookLesson?.summary && (
                   <div className="rounded-xl border border-blue-200 bg-blue-50/50 p-5">
@@ -572,6 +654,17 @@ export default function EmployeeCoursesPage() {
 
                 {/* Bad vs Good Comparisons */}
                 <div className="space-y-4">
+                  {!(extras.comparisons || []).length && !extras.caseStudy && (
+                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-5 space-y-2">
+                      <div className="text-sm font-bold text-slate-900">
+                        Applied Workplace Review
+                      </div>
+                      <p className="text-xs leading-relaxed text-slate-700">
+                        {activeModule.description ||
+                          'Review the course video and reading notes, apply key rules to your daily tasks, and advance to the checklist and mastery test.'}
+                      </p>
+                    </div>
+                  )}
                   {(extras.comparisons || []).map((cmp) => (
                     <div
                       key={cmp.label}
@@ -707,6 +800,11 @@ export default function EmployeeCoursesPage() {
 
                 {/* Interactive Self-Checklist */}
                 <div className="space-y-2.5">
+                  {checklistArr.length === 0 && (
+                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-700">
+                      Confirm you have watched all video briefings, read the attached study materials, and are ready for the Skill Mastery Test.
+                    </div>
+                  )}
                   {checklistArr.map((itemText, idx) => {
                     const ckKey = `${activeModule.assignment_id}_${idx}`;
                     const checked = Boolean(checkedChecklistItems[ckKey]);
@@ -1087,6 +1185,10 @@ export default function EmployeeCoursesPage() {
                     <div className="relative aspect-[16/9] overflow-hidden bg-slate-100">
                       <img
                         src={mod.thumbnail_url || `/media/photos/${mod.competency_key}.jpg`}
+                        onError={(e) => {
+                          e.currentTarget.onerror = null;
+                          e.currentTarget.src = '/media/photos/baseline_diagnostic.jpg';
+                        }}
                         alt={mod.title}
                         className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
                       />
@@ -1122,6 +1224,11 @@ export default function EmployeeCoursesPage() {
                         <span className="inline-flex items-center gap-1">
                           <PlayCircle className="h-3.5 w-3.5 text-blue-600" /> Video + Reading
                         </span>
+                        {mod.materials?.length > 0 && (
+                          <span className="inline-flex items-center gap-1 text-slate-700 font-medium">
+                            <FileText className="h-3.5 w-3.5 text-emerald-600" /> {mod.materials.length} File(s)
+                          </span>
+                        )}
                         <span className="inline-flex items-center gap-1">
                           <Keyboard className="h-3.5 w-3.5 text-indigo-600" /> Skill Test
                         </span>

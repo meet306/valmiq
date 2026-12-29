@@ -1843,6 +1843,8 @@ def build_curriculum_assessments() -> list[dict[str, Any]]:
             "estimated_minutes": 18,
             "cover_image_url": "/media/photos/baseline_diagnostic.jpg",
             "passing_score": 75.0,
+            "is_universal": True,
+            "target_competency_key": None,
             "questions": baseline_16,
         },
         {
@@ -1856,6 +1858,8 @@ def build_curriculum_assessments() -> list[dict[str, Any]]:
             "estimated_minutes": 15,
             "cover_image_url": "/media/photos/privacy_security.jpg",
             "passing_score": 80.0,
+            "is_universal": False,
+            "target_competency_key": "privacy_security",
             "questions": security_10,
         },
         {
@@ -1869,6 +1873,8 @@ def build_curriculum_assessments() -> list[dict[str, Any]]:
             "estimated_minutes": 15,
             "cover_image_url": "/media/photos/prompt_engineering.jpg",
             "passing_score": 80.0,
+            "is_universal": False,
+            "target_competency_key": "prompt_engineering",
             "questions": prompt_10,
         },
         {
@@ -1882,6 +1888,8 @@ def build_curriculum_assessments() -> list[dict[str, Any]]:
             "estimated_minutes": 12,
             "cover_image_url": "/media/photos/critical_verification.jpg",
             "passing_score": 80.0,
+            "is_universal": False,
+            "target_competency_key": "critical_verification",
             "questions": rag_8,
         },
         {
@@ -1895,6 +1903,8 @@ def build_curriculum_assessments() -> list[dict[str, Any]]:
             "estimated_minutes": 15,
             "cover_image_url": "/media/photos/workflow_automation.jpg",
             "passing_score": 80.0,
+            "is_universal": False,
+            "target_competency_key": "workflow_automation",
             "questions": agentic_8,
         },
         {
@@ -1907,6 +1917,8 @@ def build_curriculum_assessments() -> list[dict[str, Any]]:
             "estimated_minutes": 12,
             "cover_image_url": "/media/photos/data_literacy.jpg",
             "passing_score": 80.0,
+            "is_universal": False,
+            "target_competency_key": "data_literacy",
             "questions": data_8,
         },
         {
@@ -1919,6 +1931,8 @@ def build_curriculum_assessments() -> list[dict[str, Any]]:
             "estimated_minutes": 12,
             "cover_image_url": "/media/photos/ai_ethics_safety.jpg",
             "passing_score": 80.0,
+            "is_universal": False,
+            "target_competency_key": "ai_ethics_safety",
             "questions": governance_8,
         },
         {
@@ -1931,6 +1945,8 @@ def build_curriculum_assessments() -> list[dict[str, Any]]:
             "estimated_minutes": 12,
             "cover_image_url": "/media/photos/domain_application.jpg",
             "passing_score": 80.0,
+            "is_universal": False,
+            "target_competency_key": "domain_application",
             "questions": workplace_8,
         },
     ]
