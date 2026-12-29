@@ -66,6 +66,7 @@ This file is automatically read by Antigravity (Desktop, CLI, Web, and **Antigra
 ---
 
 ## 6. Recent Change History (Keep Appended on Every Task)
+- **`2026-12-29`:** Added final GLS University Group 08 submission PDFs in `docs/`: `GrpNo_08_College_Certificate.pdf`, `GrpNo_08_Project_Presentation.pdf`, and `GrpNo_08_Project_Report.pdf` (preserving `docs/Certificate.pdf`).
 - **`2026-12-29`:** Created complete GLS University Group 08 Capstone Project – I Report in `docs/report/` (`00` through `15` modular Markdown chapters + combined `VELMIQ_COMPLETE_REPORT.md` + `images/` UML diagrams & screen evidence slots).
 - **`2026-12-29`:** Expanded Velmiq into a domain-agnostic LMS (`organization_competencies`, `learning_materials`, migration `0007_dynamic_lms_and_groq_gap.py`), added Universal Entry Tests (`is_universal`), Certification target tracking (`target_competency_key`), Groq LLM API skill-gap diagnosis (`groq_service.py`) with automatic course/exam recommendations, rebuilt Org Admin `LearningManagementPage.jsx` as a 4-tab studio, and synced Employee Portal pages (`EmployeeOverviewPage.jsx`, `EmployeeAssessmentsPage.jsx`, `EmployeeCoursesPage.jsx`, `EmployeeCertificatesPage.jsx`).
 - **`2026-12-29`:** Added `docs/Certificate.pdf` (Capstone Project I certificate) and created living project memory in `AGENTS.md` with mandatory auto-update instructions for every AI session.
