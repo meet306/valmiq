@@ -4,8 +4,11 @@
 
 Velmiq separates presentation, edge proxy routing, application/AI orchestration, and multi-tenant relational persistence cleanly across four layers.
 
-![Velmiq Closed-Loop Workflow](images/velmiq_workflow_overview.jpg)  
+![Velmiq Closed-Loop Workflow](../diagram/01_velmiq_workflow_overview.jpg)  
 *Figure 9.1: Velmiq Closed-Loop Assessment, Groq Gap Detection, Course Remediation, and Certification Flow.*
+
+![Velmiq Layered Production Architecture](../diagram/02_velmiq_architecture.png)  
+*Figure 9.2: Velmiq Layered Production System Architecture & Same-Origin Proxy Flow.*
 
 ```mermaid
 flowchart TB

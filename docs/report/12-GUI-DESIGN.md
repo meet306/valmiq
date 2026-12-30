@@ -43,7 +43,7 @@ Velmiq enforces a high-contrast light enterprise visual design (`#FFFFFF` surfac
 
 ## 12.2 Screen Specifications & Visual Evidence Slots
 
-> **Note for Final PDF Submission:** Capture live screenshots from `https://valmiq.pages.dev` and save them under `docs/report/images/screens/` matching the filenames below so every Figure renders directly inside the final report.
+> All 18 live Full-HD screenshots captured from `https://valmiq.pages.dev` are stored in `docs/screen/` and embedded directly below.
 
 ### 12.2.1 Public Interface
 
@@ -52,7 +52,7 @@ Velmiq enforces a high-contrast light enterprise visual design (`#FFFFFF` surfac
 - **Purpose & Elements:** Top navigation bar with `VelmiqLogo`, hero call-to-action, interactive `HeroWorkbench` showing live gap detection preview, interactive `DiagnosticSimulatorSection`, competency overview, and role portal showcase.
 - **Validation & States:** Responsive breakpoints from mobile (`375px`) to full-width desktop (`1440px+`), zero horizontal overflow.
 
-![Figure 12.1: Public Landing Page — Hero & Interactive Workbench](images/screens/fig12_01_landing.png)  
+![Figure 12.1: Public Landing Page — Hero & Interactive Workbench](../screen/01_landing_page.png)  
 *Figure 12.1: Public Landing Page (`/`).*
 
 #### Sign-In & Activation Pages (`/login`, `/accept-invitation`, `/reset-password`)
@@ -60,7 +60,7 @@ Velmiq enforces a high-contrast light enterprise visual design (`#FFFFFF` surfac
 - **Purpose & Elements:** Unified credential login (email or `employee_id`), remember-me toggle, forgot-password flow, and tokenized invitation password setup requiring uppercase, lowercase, digit, and special character rules.
 - **Validation & States:** Rate limiting feedback (`429`), invalid token notices, inline field validation.
 
-![Figure 12.2: Unified Sign-In Page](images/screens/fig12_02_login.png)  
+![Figure 12.2: Unified Sign-In Page](../screen/02_login_page.png)  
 *Figure 12.2: Unified Login Screen (`/login`).*
 
 ---
@@ -72,7 +72,7 @@ Velmiq enforces a high-contrast light enterprise visual design (`#FFFFFF` surfac
 - **Purpose & Elements:** Priority Next-Step Banner (surfaces pending Universal Tests or top gap skill), 4 KPI tiles (`Velmiq Score`, `Skills Ready`, `Certificates`, `Practice XP`), 3-Step roadmap cards, **Personalized Skill-Gap & Study Plan** card (`Analyzed by Velmiq AI Coach (Groq)` with direct course & exam links), and Dynamic Competency Grid covering all starter + custom skills.
 - **Related APIs:** `GET /api/analytics/employee/me`, `GET /api/learning/my-modules`, `GET /api/learning/my-assessments`.
 
-![Figure 12.3: Employee Overview with Groq AI Skill-Gap & Study Plan](images/screens/fig12_03_employee_overview.png)  
+![Figure 12.3: Employee Overview with Groq AI Skill-Gap & Study Plan](../screen/03_employee_overview.png)  
 *Figure 12.3: Employee Overview Dashboard (`/employee`).*
 
 #### Baseline & Certification Exams (`/employee/assessments`)
@@ -80,10 +80,10 @@ Velmiq enforces a high-contrast light enterprise visual design (`#FFFFFF` surfac
 - **Purpose & Elements:** Step 1 **Universal Entry Diagnostics**, filterable **Certification Exams** (`80%+` goal), interactive Exam Runner supporting **Single Choice (`mcq`)**, **Select Multiple (`multi_select`)**, and **Hands-On Writing Tests (`typing`)**, plus Attempt Review displaying the Groq AI Skill-Gap report alongside rubric feedback (`matched_criteria`, `missing_criteria`, `forbidden_hits`, `sample_answer`).
 - **Related APIs:** `/api/learning/my-assessments`, `/assessments/{id}/start`, `/attempts/{id}/submit`, `/attempts/{id}/review`.
 
-![Figure 12.4: Interactive Assessment Runner — Writing & Scenario Test](images/screens/fig12_04_exam_runner.png)  
-*Figure 12.4: Interactive Exam Runner (`/employee/assessments`).*
+![Figure 12.4: Baseline & Certification Exams Hub](../screen/04_employee_assessments.png)  
+*Figure 12.4: Baseline & Certification Exams (`/employee/assessments`).*
 
-![Figure 12.5: Attempt Review with Groq AI Gap Diagnosis & Rubric Feedback](images/screens/fig12_05_ai_gap_review.png)  
+![Figure 12.5: Attempt Review with Writing Rubric Breakdown & Strong Answer Example](../screen/05_employee_attempt_review.png)  
 *Figure 12.5: Groq AI Skill-Gap Diagnosis & Question Rubric Review.*
 
 #### Video Courses & Downloadable Study Materials (`/employee/courses`)
@@ -91,26 +91,43 @@ Velmiq enforces a high-contrast light enterprise visual design (`#FFFFFF` surfac
 - **Purpose & Elements:** Filter tabs (`All`, `Priority Gaps`, `Completed`), course cards with dynamic thumbnails and attached file counts, and a 5-step Course Studio (`1. Video Briefing` with YouTube/MP4 playback, `2. Reading Guide & Downloadable Study Materials`, `3. Examples & Case Study`, `4. Action Checklist & Template`, `5. Skill Mastery Test`).
 - **Related APIs:** `/api/learning/my-modules`, `/lessons/{id}/complete`, `/quiz`, `/api/learning/materials/{id}/download`.
 
-![Figure 12.6: 5-Step Course Studio — Video, Reading & Study Files](images/screens/fig12_06_course_studio.png)  
-*Figure 12.6: Course Studio with Video Player & Downloadable Study Files (`/employee/courses`).*
+![Figure 12.6: Video Courses Catalog — Priority Gaps First](../screen/06_employee_courses_catalog.png)  
+*Figure 12.6: Video Courses & Skill Tests Catalog (`/employee/courses`).*
+
+![Figure 12.7: 5-Step Course Studio — Video Lesson Player](../screen/07_employee_course_video_player.png)  
+*Figure 12.7: Course Studio Video Lesson Briefing (`/employee/courses`).*
 
 #### Certificates & Badges (`/employee/certificates`), Skill Arena (`/employee/arena`), Leaderboard (`/employee/leaderboard`), Profile (`/employee/profile`)
 - **Role:** Employee
 - **Purpose & Elements:** Earned printable certificates (`CertificateModal` with `VLM-...` certificate ID and browser print support), Badge Vault across Platinum/Gold/Silver/Bronze tiers, 6 interactive 2-minute drills, Employee-only ranked podium, and single-page responsive Profile & Password Management.
 - **Related APIs:** `/api/learning/games/record`, `/api/learning/leaderboard`, `/api/users/me`, `/api/auth/change-password`.
 
-![Figure 12.7: Printable Certificate & Badge Vault](images/screens/fig12_07_certificates.png)  
-*Figure 12.7: Certificates & Badge Vault (`/employee/certificates`).*
+![Figure 12.8: Printable Certificate & Badge Vault](../screen/08_employee_certificates.png)  
+*Figure 12.8: Certificates & Badge Vault (`/employee/certificates`).*
 
-![Figure 12.8: Employee Skill Arena & Team Leaderboard](images/screens/fig12_08_arena_leaderboard.png)  
-*Figure 12.8: Skill Arena & Employee-Only Leaderboard.*
+![Figure 12.9: Employee Skill Arena Drills](../screen/09_employee_skill_arena.png)  
+*Figure 12.9: Quick 2-Minute Practice Challenges (`/employee/arena`).*
 
-![Figure 12.9: Unified Profile & Security Settings](images/screens/fig12_09_employee_profile.png)  
-*Figure 12.9: Unified Employee Profile & Password Page (`/employee/profile`).*
+![Figure 12.10: Employee-Only Team Leaderboard](../screen/10_employee_leaderboard.png)  
+*Figure 12.10: Team Leaderboard (`/employee/leaderboard`).*
+
+![Figure 12.11: Unified Profile & Security Settings](../screen/11_employee_profile.png)  
+*Figure 12.11: Unified Employee Profile & Password Page (`/employee/profile`).*
 
 ---
 
 ### 12.2.3 Organization Admin & Sub-Admin Interface
+
+#### Organization Overview (`/org`) & Add Employee (`/org/employees/new`)
+- **Role:** Organization Admin / Permitted Sub Admin
+- **Purpose & Elements:** Tenant summary metrics (employees, pending invites, Sub Admins, departments), plus onboarding form generating single-use tokenized email invitations.
+- **Related APIs:** `GET /api/organization/dashboard`, `POST /api/users`.
+
+![Figure 12.12: Organization Overview Dashboard](../screen/12_org_overview.png)  
+*Figure 12.12: Organization Overview (`/org`).*
+
+![Figure 12.15: Add Employee & Dispatch Email Invite](../screen/15_org_add_employee.png)  
+*Figure 12.15: Add Employee Form (`/org/employees/new`).*
 
 #### Learning Management Studio (`/org/learning` / `/subadmin/learning`)
 - **Role:** Organization Admin / Permitted Sub Admin
@@ -121,23 +138,23 @@ Velmiq enforces a high-contrast light enterprise visual design (`#FFFFFF` surfac
   4. `4. Library & Assignments`: Targeted employee multi-select, 1-click `Assign All`, file downloads, and item management.
 - **Related APIs:** `/api/learning/competencies`, `/api/learning/materials`, `/api/learning/modules`, `/api/learning/assessments`.
 
-![Figure 12.10: Org Admin 4-Tab Learning Management Studio](images/screens/fig12_10_org_lms_studio.png)  
-*Figure 12.10: Organization Admin Learning Management Studio (`/org/learning`).*
+![Figure 12.13: Org Admin 4-Tab Learning Management Studio](../screen/13_org_lms_studio.png)  
+*Figure 12.13: Organization Admin Learning Management Studio (`/org/learning`).*
 
 #### Organization & Executive Intelligence (`/org/analytics`, `/org/executive`, `/org/employees/:id/performance`)
 - **Role:** Organization Admin / Sub Admin (`reports.view`, `reports.executive`, `reports.export`)
 - **Purpose & Elements:** Aggregate Velmiq Score across assessed workforce, unassessed employee counter, dynamic competency bar chart covering starter + custom skills, department comparisons, pre/post training effectiveness delta, individual drill-downs, and CSV download trigger.
 - **Related APIs:** `/api/analytics/organization`, `/api/analytics/executive`, `/api/analytics/employees/{id}`, `/api/analytics/export`.
 
-![Figure 12.11: Organization Intelligence & Analytics Dashboard](images/screens/fig12_11_org_analytics.png)  
-*Figure 12.11: Organization Intelligence & Competency Analytics (`/org/analytics`).*
+![Figure 12.14: Organization Intelligence & Analytics Dashboard](../screen/14_org_analytics.png)  
+*Figure 12.14: Organization Intelligence & Competency Analytics (`/org/analytics`).*
 
-#### Team, Sub-Admin Permissions & Departments (`/org/employees`, `/org/subadmins/:id/permissions`, `/org/departments`, `/org/audit-logs`)
+#### Team, Sub-Admin Permissions & Departments (`/org/employees`, `/org/subadmins/new`, `/org/departments`, `/org/audit-logs`)
 - **Role:** Organization Admin / Permitted Sub Admin
 - **Purpose & Elements:** Employee creation & activation controls, Sub-Admin 24-permission delegation checklist, department CRUD cards, and filterable tenant audit log table.
 
-![Figure 12.12: Sub-Admin RBAC Permission Delegation Matrix](images/screens/fig12_12_subadmin_permissions.png)  
-*Figure 12.12: Sub-Admin Granular Permission Matrix (`/org/subadmins/:id/permissions`).*
+![Figure 12.16: Sub-Admin RBAC Permission Delegation Matrix](../screen/16_org_subadmin_permissions.png)  
+*Figure 12.16: Sub-Admin Onboarding & Granular Permission Matrix (`/org/subadmins/new`).*
 
 ---
 
@@ -147,5 +164,8 @@ Velmiq enforces a high-contrast light enterprise visual design (`#FFFFFF` surfac
 - **Purpose & Elements:** Platform overview metrics, Create Organization workflow (with initial Org Admin + 8-skill auto-seeder), organization status suspension/activation controls, cross-tenant Audit Logs viewer, and Safeguarded Platform Reset modal.
 - **Related APIs:** `/api/superadmin/*`, `/api/analytics/platform`, `/api/audit-logs`.
 
-![Figure 12.13: Superadmin Organizations Console](images/screens/fig12_13_superadmin_orgs.png)  
-*Figure 12.13: Superadmin Platform & Organizations Console (`/superadmin`).*
+![Figure 12.17: Superadmin Platform Overview Console](../screen/17_superadmin_overview.png)  
+*Figure 12.17: Superadmin Platform Overview Console (`/superadmin`).*
+
+![Figure 12.18: Superadmin Create Organization Form](../screen/18_superadmin_create_org.png)  
+*Figure 12.18: Superadmin Create Organization & Invite Admin (`/superadmin/organizations/new`).*

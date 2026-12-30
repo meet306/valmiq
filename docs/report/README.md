@@ -14,16 +14,15 @@ Complete modular Markdown source for **Group 08 — VELMIQ: AI Skills Assessment
 7. [07-FEATURES-OF-THE-SYSTEM.md](07-FEATURES-OF-THE-SYSTEM.md) — Role Capabilities, LMS Studio & Groq Coaching Features
 8. [08-USERS-OF-THE-SYSTEM.md](08-USERS-OF-THE-SYSTEM.md) — 4 System Roles, 24 RBAC Permissions & Anti-Escalation Matrix
 9. [09-ARCHITECTURE-DIAGRAM.md](09-ARCHITECTURE-DIAGRAM.md) — Production Topology, Cloudflare First-Party Proxy & Hybrid AI Pipeline
-10. [10-UML-DIAGRAMS.md](10-UML-DIAGRAMS.md) — Use Case, Class, Sequence & Activity UML Diagrams (`images/*.png` + Mermaid)
+10. [10-UML-DIAGRAMS.md](10-UML-DIAGRAMS.md) — Use Case, Class, Sequence & Activity UML Diagrams (`../diagram/*.png` + Mermaid)
 11. [11-DATABASE-DESIGN.md](11-DATABASE-DESIGN.md) — PostgreSQL Row-Level Security ER View & Complete 25-Table Data Dictionary
-12. [12-GUI-DESIGN.md](12-GUI-DESIGN.md) — Frontend Route Inventory & Screen Specifications (`images/screens/`)
+12. [12-GUI-DESIGN.md](12-GUI-DESIGN.md) — Frontend Route Inventory & All 18 Live Screen Figures (`../screen/*.png`)
 13. [13-MIS-REPORTS-DESIGN.md](13-MIS-REPORTS-DESIGN.md) — MIS Reports, Groq JSON Layouts, CSV Exports & Analytical Integrity Rules
 14. [14-CONCLUSION-AND-FUTURE-SCOPE.md](14-CONCLUSION-AND-FUTURE-SCOPE.md) — Objectives Achieved, Testing Summary, Limitations & Future Roadmap
 15. [15-SECURITY-AND-TESTING.md](15-SECURITY-AND-TESTING.md) — Defense-in-Depth Controls & 33 `pytest` Verification Cases
 
-## How to Export to College Submission PDF (`GrpNo_08_Project_Report.pdf`)
-1. Drop your captured application screenshots into `docs/report/images/screens/` matching the `fig12_xx_*.png` filenames listed in [12-GUI-DESIGN.md](12-GUI-DESIGN.md).
-2. Combine the chapters (or open `VELMIQ_COMPLETE_REPORT.md` generated alongside these chapters) in **Typora**, **VS Code Markdown PDF**, **Google Docs**, or **Microsoft Word**, adjust page breaks cleanly, and export as **`GrpNo_08_Project_Report.pdf`**.
-3. Submit alongside:
-   - `GrpNo_08_College_Certificate.pdf` (copied from [../Certificate.pdf](../Certificate.pdf))
-   - `GrpNo_08_Project_Presentation.pdf` (exported from your presentation slides)
+## Folder Structure in `docs/`
+- `docs/report/` — All modular `.md` report chapters (`00` through `15`) + combined [VELMIQ_COMPLETE_REPORT.md](VELMIQ_COMPLETE_REPORT.md)
+- `docs/diagram/` — System workflow, architecture diagram, ER diagram & 4 UML diagrams (`../diagram/`)
+- `docs/screen/` — All 18 live Full-HD UI screenshots across Public, Superadmin, Org Admin & Employee views (`../screen/`)
+- `docs/Certificate.pdf`, `docs/GrpNo_08_College_Certificate.pdf`, `docs/GrpNo_08_Project_Presentation.pdf`, `docs/GrpNo_08_Project_Report.pdf` — Final submitted PDFs

@@ -8,6 +8,9 @@ Velmiq uses **PostgreSQL (`16+`)** managed via **SQLAlchemy 2.0** and **Alembic*
 2. **`ENABLE` + `FORCE ROW LEVEL SECURITY`:** Migrations `0004` and `0007` activate `FORCE ROW LEVEL SECURITY` on tenant tables so even table owners cannot accidentally bypass isolation when queries run under the non-superuser application role **`velmiq_app`**.
 3. **Per-Transaction Binding:** At the start of authenticated requests (`backend/app/core/database.py`), PostgreSQL executes `SET LOCAL app.current_organization_id = '<uuid>'`, restricting every `SELECT`, `INSERT`, `UPDATE`, and `DELETE` strictly to rows owned by that organization.
 
+![Velmiq 25-Table Relational ER Schema](../diagram/07_velmiq_er_diagram.png)  
+*Figure 11.1: Complete 25-Table Velmiq PostgreSQL Relational Schema & Force RLS Architecture.*
+
 ```mermaid
 erDiagram
   organizations ||--o{ departments : has

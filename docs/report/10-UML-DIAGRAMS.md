@@ -6,7 +6,7 @@ This chapter documents the behavioral and structural UML models of **Velmiq**: *
 
 ## 10.1 Use Case Diagram
 
-![Velmiq Use Case Diagram](images/velmiq_uml_usecase.png)  
+![Velmiq Use Case Diagram](../diagram/03_velmiq_uml_usecase.png)  
 *Figure 10.1: System-Wide Actors and Primary Use Cases.*
 
 ### Complete Role-Based Use Case Specification
@@ -55,7 +55,7 @@ flowchart LR
 
 ## 10.2 Class Diagram (Core Domain Model)
 
-![Velmiq Domain Class Diagram](images/velmiq_uml_class.png)  
+![Velmiq Domain Class Diagram](../diagram/04_velmiq_uml_class.png)  
 *Figure 10.3: Core Velmiq Domain Class Architecture.*
 
 ```mermaid
@@ -153,7 +153,7 @@ classDiagram
 
 ## 10.3 Sequence Diagrams
 
-![Velmiq Assessment and Gap Flow Sequence Diagram](images/velmiq_uml_sequence.png)  
+![Velmiq Assessment and Gap Flow Sequence Diagram](../diagram/05_velmiq_uml_sequence.png)  
 *Figure 10.5: Assessment, Grading, and Course Assignment Sequence.*
 
 ### Sequence 10.3.1 — Authentication & First-Party Cookie Session Setup
@@ -206,7 +206,7 @@ sequenceDiagram
 
 ## 10.4 Activity Diagrams
 
-![Velmiq Learner Activity Diagram](images/velmiq_uml_activity.png)  
+![Velmiq Learner Activity Diagram](../diagram/06_velmiq_uml_activity.png)  
 *Figure 10.6: End-to-End Learner Assessment-to-Certification Activity Flow.*
 
 ### Activity 10.4.1 — Org Admin Custom LMS Authoring Workflow
